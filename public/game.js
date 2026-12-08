@@ -140,13 +140,13 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 // ================= AUDIO =================
 function makeAudio() {
   let ctx; try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; }
-  const master = ctx.createGain(); master.gain.value = 0.55; master.connect(ctx.destination);
-  // moteur : 3 oscillateurs légèrement saturés, boîte à 4 rapports simulée
-  const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 60;
-  const osc2 = ctx.createOscillator(); osc2.type = 'square'; osc2.frequency.value = 30;
-  const osc3 = ctx.createOscillator(); osc3.type = 'sawtooth'; osc3.frequency.value = 90; osc3.detune.value = 14;
+  const master = ctx.createGain(); master.gain.value = 0.45; master.connect(ctx.destination);
+  // moteur : ronronnement doux et rond (référence Beach Buggy), boîte à 4 rapports discrète
+  const osc = ctx.createOscillator(); osc.type = 'triangle'; osc.frequency.value = 60;
+  const osc2 = ctx.createOscillator(); osc2.type = 'sawtooth'; osc2.frequency.value = 30;
+  const osc3 = ctx.createOscillator(); osc3.type = 'sine'; osc3.frequency.value = 120;
   const shaper = ctx.createWaveShaper();
-  { const n = 128, curve = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; curve[i] = Math.tanh(x * 2.2); } shaper.curve = curve; }
+  { const n = 128, curve = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; curve[i] = Math.tanh(x * 1.4); } shaper.curve = curve; }
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500;
   const eg = ctx.createGain(); eg.gain.value = 0;
   osc.connect(shaper); osc2.connect(shaper); osc3.connect(shaper); shaper.connect(lp); lp.connect(eg); eg.connect(master);
@@ -186,27 +186,27 @@ function makeAudio() {
     resume: () => ctx.resume(),
     engine(speed, turbo, on) {
       const t = ctx.currentTime, sp = Math.abs(speed);
-      // le régime monte puis retombe à chaque rapport
+      // le régime monte puis retombe doucement à chaque rapport
       const norm = clamp(sp / 520, 0, 1.3);
       const g = Math.min(3, Math.floor(norm * 4)), within = clamp(norm * 4 - g, 0, 1);
-      const f = 48 + g * 16 + within * 110 + (turbo ? 70 : 0);
-      osc.frequency.setTargetAtTime(f, t, 0.04); osc2.frequency.setTargetAtTime(f / 2, t, 0.04); osc3.frequency.setTargetAtTime(f * 1.5, t, 0.04);
-      lp.frequency.setTargetAtTime(350 + sp * 3.2 + (turbo ? 900 : 0), t, 0.06);
-      eg.gain.setTargetAtTime(on ? 0.16 + sp / 2600 : 0, t, 0.1);
-      wind.g.gain.setTargetAtTime(Math.pow(clamp(sp / 640, 0, 1), 2) * 0.3, t, 0.15);
+      const f = 46 + g * 12 + within * 70 + (turbo ? 40 : 0);
+      osc.frequency.setTargetAtTime(f, t, 0.07); osc2.frequency.setTargetAtTime(f / 2, t, 0.07); osc3.frequency.setTargetAtTime(f * 2, t, 0.07);
+      lp.frequency.setTargetAtTime(260 + sp * 1.8 + (turbo ? 400 : 0), t, 0.09);
+      eg.gain.setTargetAtTime(on ? 0.1 + sp / 3800 : 0, t, 0.1);
+      wind.g.gain.setTargetAtTime(Math.pow(clamp(sp / 640, 0, 1), 2) * 0.12, t, 0.2);
     },
     slide(v, sp = 300) { drift.g.gain.setTargetAtTime(v, ctx.currentTime, 0.05); drift.f.frequency.setTargetAtTime(600 + sp, ctx.currentTime, 0.1); },
     scrape(v) { scr.g.gain.setTargetAtTime(v, ctx.currentTime, 0.04); },
-    crash(v) { const k = clamp(v, 0.1, 1); thud(k * 0.9); burst(300, 0.3, k * 0.6, 'lowpass'); if (k > 0.45) burst(2600, 0.18, k * 0.35, 'highpass'); },
+    crash(v) { const k = clamp(v, 0.1, 1); thud(k * 0.7); burst(300, 0.3, k * 0.45, 'lowpass'); if (k > 0.45) burst(2600, 0.15, k * 0.25, 'highpass'); },
     clink() { burst(2500, 0.12, 0.25, 'highpass'); },
     turbo() {
       const t = ctx.currentTime;
       const s = ctx.createBufferSource(); s.buffer = buf;
       const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.6; f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(3800, t + 0.7);
-      const g = ctx.createGain(); g.gain.setValueAtTime(0.45, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
       s.connect(f); f.connect(g); g.connect(master); s.start(); s.stop(t + 0.9);
-      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(420, t + 0.5);
-      const og = ctx.createGain(); og.gain.setValueAtTime(0.14, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+      const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(420, t + 0.5);
+      const og = ctx.createGain(); og.gain.setValueAtTime(0.1, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
       o.connect(og); og.connect(master); o.start(); o.stop(t + 0.6);
     },
     ram() { thud(0.8, 90); burst(180, 0.35, 0.55, 'lowpass'); },
@@ -461,8 +461,8 @@ class Race {
     this.toast(`💥 ${from ? esc(from.name) : 'Quelqu\'un'} t'a percuté !`);
     this.emit('spark', me.x, me.y, 30, 160, 40);
     if (audio) audio.crash(1);
-    this.shake = 0.9; me.joltT = 0.5;
-    this.flash('rgba(255,60,30,.5)', 0.5);
+    this.shake = 0.5; me.joltT = 0.4;
+    this.flash('rgba(255,60,30,.4)', 0.4);
   }
   onFinish(m) {
     this.places.set(m.id, m.place);
@@ -514,7 +514,7 @@ class Race {
       const p = T.pts[nr.i], nx = (me.x - p[0]) / nr.d, ny = (me.y - p[1]) / nr.d;
       me.x = p[0] + nx * (half + FENCE); me.y = p[1] + ny * (half + FENCE);
       const vn = me.vx * nx + me.vy * ny;
-      if (vn > 0) { me.vx -= nx * vn * 1.4; me.vy -= ny * vn * 1.4; if (vn > 120) { this.emit('spark', me.x, me.y, 12, 100, 30); if (audio) audio.crash(vn / 500); this.shake = 0.4; me.joltT = Math.max(me.joltT, 0.25); if (vn > 220) this.flash('rgba(255,255,255,.3)', 0.3); } }
+      if (vn > 0) { me.vx -= nx * vn * 1.4; me.vy -= ny * vn * 1.4; if (vn > 120) { this.emit('spark', me.x, me.y, 12, 100, 30); if (audio) audio.crash(vn / 500); this.shake = 0.25; me.joltT = Math.max(me.joltT, 0.2); if (vn > 260) this.flash('rgba(255,255,255,.22)', 0.22); } }
       me.scrapeT = 0.12;    // on frotte contre la barrière
       vf = me.vx * fx + me.vy * fy; vl = me.vx * rx + me.vy * ry;
     }
@@ -564,7 +564,7 @@ class Race {
     if (inp.ram && !me.ramLatch && me.gauge >= 1 && me.ramT <= 0 && !me.fin) {
       me.gauge -= 1; me.ramT = 0.45; me.ramDir = steer || 0;
       if (me.ramDir) vl += me.ramDir * 330; else vf += 260;
-      if (audio) audio.ram(); this.shake = 0.25;
+      if (audio) audio.ram(); this.shake = 0.2;
     }
     me.ramLatch = inp.ram;
 
@@ -609,8 +609,8 @@ class Race {
     if (scraping && Math.random() < 0.5) this.emit('spark', me.x, me.y, 2, 70, 22);
     if (audio && !this.over) {
       audio.engine(vf, me.turboT > 0, true);
-      audio.slide(drifting ? 0.3 : (me.grass && speed > 60 ? 0.12 : 0), speed);
-      audio.scrape(scraping ? clamp(speed / 1400, 0.08, 0.3) : 0);
+      audio.slide(drifting ? 0.18 : (me.grass && speed > 60 ? 0.08 : 0), speed);
+      audio.scrape(scraping ? clamp(speed / 2000, 0.05, 0.18) : 0);
     }
   }
 
@@ -638,8 +638,8 @@ class Race {
         if (force > 60) {
           this.emit('spark', (me.x + o.x) / 2, (me.y + o.y) / 2, Math.min(25, force / 10), 120, 30);
           if (audio) audio.crash(force / 350);
-          this.shake = Math.max(this.shake || 0, Math.min(0.7, force / 450));
-          if (force > 240) { me.joltT = Math.max(me.joltT, 0.3); this.flash('rgba(255,255,255,.35)', 0.35); }
+          this.shake = Math.max(this.shake || 0, Math.min(0.35, force / 650));
+          if (force > 280) { me.joltT = Math.max(me.joltT, 0.25); this.flash('rgba(255,255,255,.25)', 0.25); }
         }
         if (me.ramT > 0) {
           send({ t: 'hit', id: o.id, vx: -nx * 520 * (mM / mO), vy: -ny * 520 * (mM / mO), spin: (Math.random() < 0.5 ? -1 : 1) * 3 });
@@ -725,7 +725,7 @@ class Race {
     for (const c of this.cars.values()) {
       const m = c.mesh;
       m.position.set(c.x, 0, c.y);
-      if (c.joltT > 0) { c.joltT -= frame; m.position.y = Math.abs(Math.sin(c.joltT * 28)) * c.joltT * 7; }
+      if (c.joltT > 0) { c.joltT -= frame; m.position.y = Math.abs(Math.sin(c.joltT * 28)) * c.joltT * 4; }
       const fx = Math.cos(c.a), fy = Math.sin(c.a);
       const vl = c.vx * -fy + c.vy * fx, vf = c.vx * fx + c.vy * fy;
       c.roll = lerp(c.roll, clamp(-vl * 0.0012, -0.18, 0.18), 0.15);
@@ -747,20 +747,18 @@ class Race {
       const tx = me.x - fx * dist, tz = me.y - fy * dist;
       const k = 1 - Math.exp(-7 * frame);
       this.camPos.x = lerp(this.camPos.x, tx, k); this.camPos.y = lerp(this.camPos.y, h, k); this.camPos.z = lerp(this.camPos.z, tz, k);
-      const lookAside = (me.steerVis || 0) * clamp(sp / 300, 0, 1) * (me.drifting ? 26 : 10);
+      const lookAside = (me.steerVis || 0) * clamp(sp / 300, 0, 1) * (me.drifting ? 12 : 6);
       this.camLook.x = lerp(this.camLook.x, me.x + fx * 34 - fy * lookAside, k * 1.5);
       this.camLook.y = 6;
       this.camLook.z = lerp(this.camLook.z, me.y + fy * 34 + fx * lookAside, k * 1.5);
-      if (this.shake > 0) { this.shake -= frame; const s = this.shake * 9; this.camPos.x += (Math.random() - .5) * s; this.camPos.y += (Math.random() - .5) * s * 0.7; }
+      if (this.shake > 0) { this.shake -= frame; const s = this.shake * 5; this.camPos.x += (Math.random() - .5) * s; this.camPos.y += (Math.random() - .5) * s * 0.7; }
       this.camera.position.copy(this.camPos);
-      const vib = boost ? 0.6 : (spF > 0.92 ? 0.3 : 0);   // micro-vibration à pleine vitesse
-      if (vib) { this.camera.position.x += (Math.random() - .5) * vib; this.camera.position.y += (Math.random() - .5) * vib * 0.6; }
       this.camera.lookAt(this.camLook);
-      this.camBank = lerp(this.camBank || 0, clamp(-(me.steerVis || 0) * spF * 0.055 - (me.vl || 0) * 0.00018, -0.1, 0.1), 1 - Math.exp(-4 * frame));
+      this.camBank = lerp(this.camBank || 0, clamp(-(me.steerVis || 0) * spF * 0.022 - (me.vl || 0) * 0.00008, -0.04, 0.04), 1 - Math.exp(-3 * frame));
       this.camera.rotateZ(this.camBank);
-      this.camera.fov = lerp(this.camera.fov, boost ? 86 : 60 + spF * 14, 1 - Math.exp(-5 * frame));
+      this.camera.fov = lerp(this.camera.fov, boost ? 74 : 61 + spF * 7, 1 - Math.exp(-3.5 * frame));
       this.camera.updateProjectionMatrix();
-      this.stepSpeedLines(frame, clamp((spF - 0.72) * 3, 0, 1) * 0.7 + (boost ? 0.5 : 0));
+      this.stepSpeedLines(frame, boost ? 0.45 : 0);   // lignes de vitesse réservées au turbo
       this.env.update(frame, this.camera, me.x, me.y);
 
       // HUD
@@ -768,7 +766,7 @@ class Race {
       if (this.hudT > 0.08) {
         this.hudT = 0;
         $('speed').innerHTML = `${Math.round(Math.abs(me.vf || 0) * 0.5)}<small> km/h</small>`;
-        if (this.fxv) this.fxv.style.opacity = clamp((spF - 0.55) * 1.1, 0, 0.8) + (boost ? 0.15 : 0);
+        if (this.fxv) this.fxv.style.opacity = clamp((spF - 0.6) * 0.8, 0, 0.45) + (boost ? 0.1 : 0);
         $('lap').textContent = `${Math.min(me.lap + 1, this.laps)} / ${this.laps}`;
         $('time').textContent = this.started ? fmt(now - this.startAt) : '0:00.0';
         const bars = $('gauge').children;
