@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b1020">
+<title>TURBO 237</title>
+<style>
+  :root { --accent: #ffb703; --bg: #0b1020; --panel: rgba(12, 18, 38, .88); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: #fff; font-family: "Segoe UI", Roboto, system-ui, sans-serif; overflow: hidden; }
+  #c { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
+  .hidden { display: none !important; }
+  .panel { background: var(--panel); border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 20px 22px; width: 100%; max-width: 860px; backdrop-filter: blur(8px); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  h1 { margin: 0 0 4px; font-size: 42px; letter-spacing: 2px; font-style: italic; font-weight: 900; color: var(--accent); text-shadow: 3px 3px 0 #c1121f; }
+  h1 small { font-size: 14px; letter-spacing: 4px; color: #fff; text-shadow: none; display: block; font-style: normal; font-weight: 600; opacity: .8; }
+  h2 { margin: 0 0 10px; font-size: 18px; text-transform: uppercase; letter-spacing: 2px; color: var(--accent); }
+  input[type=text] { font: inherit; font-size: 18px; padding: 10px 14px; border-radius: 10px; border: 2px solid rgba(255,255,255,.2); background: #0e1530; color: #fff; width: 100%; outline: none; }
+  input[type=text]:focus { border-color: var(--accent); }
+  button { font: inherit; font-weight: 700; padding: 12px 18px; border-radius: 12px; border: 0; cursor: pointer; background: var(--accent); color: #111; font-size: 16px; }
+  button.ghost { background: rgba(255,255,255,.12); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.big { font-size: 22px; padding: 16px 28px; width: 100%; letter-spacing: 1px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 680px) { .cols { grid-template-columns: 1fr; } h1 { font-size: 32px; } }
+  #preview { width: 100%; height: 190px; border-radius: 14px; background: linear-gradient(180deg, #1a2a5a, #0e1530); display: block; }
+  .vname { font-size: 22px; font-weight: 800; margin-top: 8px; }
+  .vdesc { opacity: .75; font-size: 14px; min-height: 36px; }
+  .stat { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: center; font-size: 13px; margin: 4px 0; }
+  .bar { height: 8px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width .25s; }
+  .plist { list-style: none; padding: 0; margin: 0; }
+  .plist li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.06); margin-bottom: 6px; font-size: 15px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.3); }
+  .tag { font-size: 11px; background: var(--accent); color: #111; padding: 2px 7px; border-radius: 6px; font-weight: 800; }
+  .pts { margin-left: auto; opacity: .8; font-variant-numeric: tabular-nums; }
+  .url { font-family: ui-monospace, Consolas, monospace; font-size: 20px; background: #000; padding: 8px 12px; border-radius: 8px; color: #8ac926; }
+  select { font: inherit; padding: 8px 10px; border-radius: 8px; background: #0e1530; color: #fff; border: 2px solid rgba(255,255,255,.2); }
+  .hint { opacity: .6; font-size: 13px; }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #hud .top { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: flex-start; }
+  .hudbox { background: rgba(0,0,0,.45); border-radius: 12px; padding: 8px 12px; font-weight: 800; font-size: 18px; line-height: 1.15; }
+  .hudbox small { display: block; font-size: 11px; opacity: .7; font-weight: 600; letter-spacing: 1px; }
+  #pos { font-size: 34px; color: var(--accent); }
+  #pos sup { font-size: 14px; }
+  #speedo { position: absolute; right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); text-align: right; }
+  #speed { font-size: 44px; font-weight: 900; font-style: italic; text-shadow: 0 2px 8px #000; line-height: 1; }
+  #speed small { font-size: 14px; font-style: normal; opacity: .7; }
+  #gauge { display: flex; gap: 4px; justify-content: flex-end; margin-top: 6px; }
+  #gauge i { display: block; width: 70px; height: 12px; border-radius: 6px; background: rgba(255,255,255,.15); overflow: hidden; }
+  #gauge i b { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff7b00, #ffe14d); }
+  #gauge i.full b { background: #8ac926; box-shadow: 0 0 10px #8ac926; }
+  #mini { position: absolute; left: 14px; bottom: max(14px, env(safe-area-inset-bottom)); width: 150px; height: 150px; opacity: .9; }
+  #center { position: absolute; top: 22%; left: 0; right: 0; text-align: center; font-size: 70px; font-weight: 900; font-style: italic; color: var(--accent); text-shadow: 4px 4px 0 #c1121f, 0 0 30px rgba(0,0,0,.6); transition: transform .15s, opacity .3s; }
+  #toast { position: absolute; top: 40%; left: 0; right: 0; text-align: center; font-size: 22px; font-weight: 800; text-shadow: 0 2px 6px #000; opacity: 0; transition: opacity .3s; }
+  #feed { position: absolute; top: 90px; right: 14px; font-size: 13px; text-align: right; text-shadow: 0 1px 3px #000; }
+  #feed div { background: rgba(0,0,0,.4); padding: 3px 8px; border-radius: 6px; margin-top: 4px; }
+
+  /* Contrôles tactiles */
+  #touch { position: fixed; inset: 0; pointer-events: none; }
+  #touch .btn { position: absolute; pointer-events: auto; width: 84px; height: 84px; border-radius: 50%; background: rgba(255,255,255,.14); border: 2px solid rgba(255,255,255,.35); color: #fff; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.1; letter-spacing: 1px; }
+  #touch .btn.on { background: rgba(255,183,3,.45); border-color: var(--accent); }
+  #touch .btn .k { font-size: 30px; }
+  #tL { left: 18px; bottom: 170px; } #tR { left: 118px; bottom: 170px; }
+  #tDrift { right: 18px; bottom: 150px; width: 96px; height: 96px; background: rgba(29,140,248,.3); }
+  #tBrake { right: 128px; bottom: 150px; }
+  #tTurbo { right: 18px; bottom: 262px; background: rgba(255,123,0,.3); }
+  #tRam { right: 128px; bottom: 262px; background: rgba(230,57,70,.3); }
+  @media (orientation: portrait) { #tL, #tR { bottom: 200px; } }
+  #rotate { position: fixed; inset: 0; background: #000; display: none; align-items: center; justify-content: center; text-align: center; font-size: 20px; padding: 30px; z-index: 50; }
+
+  /* Résultats */
+  table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  td, th { padding: 8px 6px; text-align: left; border-bottom: 1px solid rgba(255,255,255,.1); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; opacity: .7; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .place { font-weight: 900; font-size: 20px; color: var(--accent); width: 34px; }
+  .keys { font-size: 13px; opacity: .75; line-height: 1.7; }
+  kbd { background: rgba(255,255,255,.15); padding: 1px 6px; border-radius: 4px; font-family: inherit; font-weight: 700; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- Écran d'accueil -->
+<div id="s-join" class="screen">
+  <div class="panel">
+    <h1>TURBO 237 <small>COURSE ENTRE AMIS · RÉSEAU LOCAL</small></h1>
+    <div class="cols" style="margin-top:14px">
+      <div>
+        <h2>Ton pilote</h2>
+        <input id="name" type="text" maxlength="14" placeholder="Ton nom" autocomplete="off">
+        <div style="margin-top:14px" class="keys" id="keys">
+          <b>Clavier :</b> <kbd>←</kbd><kbd>→</kbd> ou <kbd>A</kbd><kbd>D</kbd> tourner · <kbd>↓</kbd>/<kbd>S</kbd> freiner · <kbd>Espace</kbd> drift ·
+          <kbd>Maj</kbd>/<kbd>X</kbd> turbo · <kbd>Ctrl</kbd>/<kbd>C</kbd> coup de bélier<br>
+          <b>Téléphone :</b> boutons à l'écran, tiens-le en paysage.<br>
+          <span class="hint">L'accélération est automatique : tout passe par le pilotage, le drift et les chocs.</span>
+        </div>
+        <div style="margin-top:14px" id="srv" class="hint"></div>
+      </div>
+      <div>
+        <h2>Ton véhicule</h2>
+        <canvas id="preview"></canvas>
+        <div class="row" style="margin-top:8px; justify-content:space-between">
+          <button class="ghost" id="vPrev">◀</button>
+          <div style="text-align:center; flex:1">
+            <div class="vname" id="vName"></div>
+            <div class="vdesc" id="vDesc"></div>
+          </div>
+          <button class="ghost" id="vNext">▶</button>
+        </div>
+        <div id="vStats"></div>
+      </div>
+    </div>
+    <div style="margin-top:16px"><button class="big" id="joinBtn">REJOINDRE LA COURSE</button></div>
+    <div id="joinErr" class="hint" style="color:#ff6b6b; margin-top:8px"></div>
+  </div>
+</div>
+
+<!-- Salon -->
+<div id="s-lobby" class="screen hidden">
+  <div class="panel">
+    <h1>TURBO 237 <small>SALON</small></h1>
+    <div class="cols" style="margin-top:14px">
+      <div>
+        <h2>Pilotes</h2>
+        <ul class="plist" id="plist"></ul>
+        <div class="hint" style="margin-top:8px">Les amis se connectent à : <span id="lobbyUrl" class="url"></span></div>
+      </div>
+      <div>
+        <h2>Course</h2>
+        <div class="row" style="margin-bottom:10px">
+          <label>Circuit <select id="selTrack"></select></label>
+          <label>Tours <select id="selLaps"></select></label>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <label>Véhicule <select id="selVehicle"></select></label>
+        </div>
+        <div id="hostArea"><button class="big" id="startBtn">🚦 DÉPART !</button></div>
+        <div id="waitArea" class="hint hidden">En attente que l'hôte lance la course…</div>
+        <div id="standings" style="margin-top:14px"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Résultats -->
+<div id="s-res" class="screen hidden">
+  <div class="panel">
+    <h1>🏁 RÉSULTATS <small id="resSub"></small></h1>
+    <table id="resTable"></table>
+    <div class="row" style="margin-top:14px">
+      <button class="big" id="resBtn">Retour au salon</button>
+    </div>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="top">
+    <div class="hudbox"><div id="pos">1<sup>er</sup></div><small>POSITION</small></div>
+    <div class="hudbox" style="text-align:center"><div id="lap">1 / 3</div><small>TOUR</small></div>
+    <div class="hudbox" style="text-align:right"><div id="time">0:00.0</div><small>TEMPS</small></div>
+  </div>
+  <div id="feed"></div>
+  <div id="center"></div>
+  <div id="toast"></div>
+  <canvas id="mini" width="300" height="300"></canvas>
+  <div id="speedo">
+    <div id="speed">0<small> km/h</small></div>
+    <div id="gauge"><i><b></b></i><i><b></b></i></div>
+    <div class="hint" style="text-align:right">DRIFT → TURBO / BÉLIER</div>
+  </div>
+</div>
+<div id="touch" class="hidden">
+  <div class="btn" id="tL"><span class="k">◀</span></div>
+  <div class="btn" id="tR"><span class="k">▶</span></div>
+  <div class="btn" id="tBrake">FREIN</div>
+  <div class="btn" id="tDrift">DRIFT</div>
+  <div class="btn" id="tTurbo">TURBO</div>
+  <div class="btn" id="tRam">BÉLIER</div>
+</div>
+<div id="rotate">📱 Tourne ton téléphone en mode paysage pour jouer</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>

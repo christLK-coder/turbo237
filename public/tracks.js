@@ -1,0 +1,107 @@
+// Définition des circuits (partagé navigateur / node pour les tests)
+(function (root) {
+  const TRACKS = [
+    {
+      name: 'Mvog-Ada Speedway', width: 170,
+      pts: [[0, 0], [900, -120], [1650, 0], [2050, 420], [1950, 950], [1450, 1150], [1150, 850],
+            [750, 950], [520, 1450], [0, 1560], [-520, 1250], [-650, 650], [-420, 170]]
+    },
+    {
+      name: 'Ovale du Mfoundi', width: 200,
+      pts: [[0, 0], [1100, 0], [1700, 250], [1800, 700], [1500, 1100], [1100, 1250], [0, 1250],
+            [-600, 1050], [-750, 600], [-550, 180]]
+    },
+    {
+      name: 'Serpent du Mont Fébé', width: 150,
+      pts: [[0, 0], [800, -60], [1400, 200], [1550, 700], [1200, 1050], [800, 850], [450, 1150],
+            [600, 1600], [100, 1900], [-450, 1650], [-500, 1100], [-150, 800], [-550, 450], [-400, 100]]
+    }
+  ];
+
+  function buildTrack(def) {
+    const P = def.pts, n = P.length, dense = [];
+    const f = (a, b, c, d, t) => {
+      const t2 = t * t, t3 = t2 * t;
+      return 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+    };
+    for (let i = 0; i < n; i++) {
+      const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
+      for (let k = 0; k < 40; k++) {
+        const t = k / 40;
+        dense.push([f(p0[0], p1[0], p2[0], p3[0], t), f(p0[1], p1[1], p2[1], p3[1], t)]);
+      }
+    }
+    // ré-échantillonnage à pas constant (~10 unités)
+    const m = dense.length, cum = [0];
+    for (let i = 1; i <= m; i++) {
+      const a = dense[i - 1], b = dense[i % m];
+      cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]));
+    }
+    const L = cum[m], N = Math.round(L / 10), pts = [];
+    let k = 0;
+    for (let j = 0; j < N; j++) {
+      const s = j * L / N;
+      while (cum[k + 1] < s) k++;
+      const a = dense[k], b = dense[(k + 1) % m];
+      const t = (s - cum[k]) / ((cum[k + 1] - cum[k]) || 1);
+      pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+    const dir = pts.map((_, i) => {
+      const a = pts[(i - 1 + N) % N], b = pts[(i + 1) % N];
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      return [dx / l, dy / l];
+    });
+    let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+    for (const p of pts) { minX = Math.min(minX, p[0]); minY = Math.min(minY, p[1]); maxX = Math.max(maxX, p[0]); maxY = Math.max(maxY, p[1]); }
+
+    function nearest(x, y, hint) {
+      let best = -1, bd = Infinity;
+      if (hint != null && hint >= 0) {
+        for (let o = -60; o <= 60; o++) {
+          const i = ((hint + o) % N + N) % N, p = pts[i];
+          const d = (p[0] - x) ** 2 + (p[1] - y) ** 2;
+          if (d < bd) { bd = d; best = i; }
+        }
+      }
+      if (best < 0 || Math.sqrt(bd) > def.width) {
+        for (let i = 0; i < N; i++) {
+          const p = pts[i], d = (p[0] - x) ** 2 + (p[1] - y) ** 2;
+          if (d < bd) { bd = d; best = i; }
+        }
+      }
+      return { i: best, d: Math.sqrt(bd) };
+    }
+
+    // arbres décoratifs (pseudo-aléatoire déterministe)
+    let seed = 12345 + N;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const trees = [];
+    for (let tries = 0; tries < 2500 && trees.length < 140; tries++) {
+      const x = minX - 500 + rnd() * (maxX - minX + 1000);
+      const y = minY - 500 + rnd() * (maxY - minY + 1000);
+      if (nearest(x, y).d > def.width / 2 + 110) trees.push([x, y, 22 + rnd() * 26]);
+    }
+
+    // objets poussables : fûts (b) et cônes (c), placés en groupes le long du circuit
+    const objects = [];
+    const nbGroups = 9;
+    for (let g = 0; g < nbGroups; g++) {
+      const i = Math.floor((g + 0.5) * N / nbGroups);
+      const side = (g % 2 === 0 ? 1 : -1) * (0.15 + rnd() * 0.5);
+      const p = pts[i], d = dir[i], nx = -d[1], ny = d[0];
+      const type = rnd() < 0.5 ? 'b' : 'c';
+      const count = type === 'b' ? 3 : 4;
+      for (let k = 0; k < count; k++) {
+        const along = (k - (count - 1) / 2) * 22;
+        const lat = side * def.width / 2;
+        objects.push({ type, x: p[0] + d[0] * along + nx * lat, y: p[1] + d[1] * along + ny * lat });
+      }
+    }
+
+    return { name: def.name, w: def.width, pts, dir, N, L, bounds: { minX, minY, maxX, maxY }, nearest, trees, objects };
+  }
+
+  root.TRACKS = TRACKS;
+  root.buildTrack = buildTrack;
+  if (typeof module !== 'undefined') module.exports = { TRACKS, buildTrack };
+})(typeof window !== 'undefined' ? window : globalThis);
