@@ -1,6 +1,6 @@
 // TURBO 237 — client : physique 2D, rendu 3D low-poly, réseau
 import * as THREE from './vendor/three.module.js';
-import { VEHICLES, buildVehicle } from './vehicles.js';
+import { VEHICLES, buildVehicle, onVehiclesReady } from './vehicles.js';
 import './tracks.js';
 import { detectQuality, Kit } from './gfx/kit.js';
 import { buildEnvironment } from './gfx/environment.js';
@@ -65,6 +65,7 @@ $('vPrev').onclick = () => { myVehicle = (myVehicle + VEHICLES.length - 1) % VEH
 $('vNext').onclick = () => { myVehicle = (myVehicle + 1) % VEHICLES.length; showVehicle(); };
 $('name').value = localStorage.getItem('t237_name') || '';
 showVehicle();
+onVehiclesReady(() => { if (phase === 'join' || phase === 'lobby') showVehicle(); });   // remplace l'aperçu par le modèle détaillé une fois chargé
 
 fetch('/info').then(r => r.json()).then(i => {
   const urls = i.ips.map(ip => `http://${ip}:${i.port}`);

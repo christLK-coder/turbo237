@@ -1,0 +1,4 @@
+Modèles 3D de véhicules : « Car Kit » par Kenney (https://kenney.nl/assets/car-kit)
+Licence : Creative Commons Zero (CC0 1.0) — domaine public.
+https://creativecommons.org/publicdomain/zero/1.0/
+Fichiers embarqués localement pour que le jeu reste jouable sans internet.
