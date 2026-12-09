@@ -234,15 +234,15 @@ function makeAudio() {
 }
 
 // ================= ENTRÉES =================
-const input = { steer: 0, left: false, right: false, brake: false, drift: false, turbo: false, ram: false, item: false };
-const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'brake', KeyS: 'brake', Space: 'drift', ShiftLeft: 'turbo', ShiftRight: 'turbo', KeyX: 'turbo', ControlLeft: 'ram', ControlRight: 'ram', KeyC: 'ram', ArrowUp: 'item', KeyW: 'item' };
+const input = { steer: 0, left: false, right: false, brake: false, drift: false, turbo: false, ram: false, item: false, cycleTarget: false };
+const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'brake', KeyS: 'brake', Space: 'drift', ShiftLeft: 'turbo', ShiftRight: 'turbo', KeyX: 'turbo', ControlLeft: 'ram', ControlRight: 'ram', KeyC: 'ram', ArrowUp: 'item', KeyW: 'item', KeyT: 'cycleTarget' };
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.code in KEYS) { e.preventDefault(); if (KEYS[e.code]) input[KEYS[e.code]] = true; } });
 addEventListener('keyup', e => { if (e.target.tagName === 'INPUT') return; if (e.code in KEYS) { e.preventDefault(); if (KEYS[e.code]) input[KEYS[e.code]] = false; } });
 addEventListener('blur', () => { for (const k in input) if (typeof input[k] === 'boolean') input[k] = false; });
 
 // Tactile : plusieurs doigts, glissement entre gauche/droite
 (() => {
-  const map = { tL: 'left', tR: 'right', tBrake: 'brake', tDrift: 'drift', tTurbo: 'turbo', tRam: 'ram', tItem: 'item' };
+  const map = { tL: 'left', tR: 'right', tBrake: 'brake', tDrift: 'drift', tTurbo: 'turbo', tRam: 'ram', tItem: 'item', tTarget: 'cycleTarget' };
   const btns = Object.keys(map).map(id => $(id));
   const pointers = new Map();
   const refresh = () => {
@@ -361,8 +361,9 @@ class Race {
     this.fxv = $('fxv'); this.fxflash = $('fxflash');
 
     // caisses d'objets (power-ups) : cadeaux flottants, cachés quand ramassés
-    this.item = null; this.updateItemHUD();
+    this.item = null; this.targetId = null; this.updateItemHUD();
     this.trapsCl = new Map(); this.shotsCl = new Map(); this.darkT = 0;
+    this.reticle = this.makeReticle(); sc.add(this.reticle);
     const giftGeo = new THREE.BoxGeometry(11, 11, 11);
     const giftMat = new THREE.MeshLambertMaterial({ color: 0xffb703 });
     const ribMat = new THREE.MeshLambertMaterial({ color: 0xc1121f });
@@ -395,6 +396,39 @@ class Race {
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(3, 0.8, 2), new THREE.MeshLambertMaterial({ color: 0x3da35d }));
     leaf.position.set(-5, 2, 0); g.add(leaf);
     return g;
+  }
+  makeReticle() {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
+    c.strokeStyle = '#ff3b3b'; c.lineWidth = 7; c.beginPath(); c.arc(64, 64, 42, 0, 7); c.stroke();
+    c.lineWidth = 6;
+    for (const deg of [0, 90, 180, 270]) { const r = deg * Math.PI / 180; c.beginPath(); c.moveTo(64 + Math.cos(r) * 28, 64 + Math.sin(r) * 28); c.lineTo(64 + Math.cos(r) * 56, 64 + Math.sin(r) * 56); c.stroke(); }
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+    sp.scale.set(22, 22, 1); sp.visible = false; sp.renderOrder = 10; return sp;
+  }
+  // choisit/garde la cible : adversaire devant le plus proche (auto), T / bouton CIBLE pour changer
+  updateTargeting() {
+    const me = this.me; if (!me) { return; }
+    const cand = [...this.cars.values()].filter(c => c.id !== myId && !c.fin);
+    if (!cand.length) { this.targetId = null; this.reticle.visible = false; this.setTargetChip(null); return; }
+    if (input.cycleTarget && !me.tgtLatch) {
+      const sorted = cand.slice().sort((a, b) => b.prog - a.prog);
+      const i = sorted.findIndex(c => c.id === this.targetId);
+      this.targetId = sorted[(i + 1) % sorted.length].id;
+    }
+    me.tgtLatch = input.cycleTarget;
+    let tgt = cand.find(c => c.id === this.targetId);
+    if (!tgt) {   // cible perdue (déconnexion / arrivée) → auto : le plus proche devant, sinon le plus proche
+      const ahead = cand.filter(c => c.prog > me.prog);
+      const pool = (ahead.length ? ahead : cand).slice();
+      pool.sort((a, b) => ((a.x - me.x) ** 2 + (a.y - me.y) ** 2) - ((b.x - me.x) ** 2 + (b.y - me.y) ** 2));
+      tgt = pool[0]; this.targetId = tgt.id;
+    }
+    this.reticle.visible = true; this.reticle.position.set(tgt.x, 32, tgt.y);
+    this.setTargetChip(tgt.name);
+  }
+  setTargetChip(name) {
+    const el = $('targetChip'); if (!el) return;
+    if (name) { el.innerHTML = `🎯 ${esc(name)}`; el.style.opacity = 1; } else el.style.opacity = 0;
   }
 
   makeSpeedLines() {
@@ -554,8 +588,9 @@ class Race {
     const mesh = this.makeShotMesh();
     mesh.position.set(m.x, 6, m.y);
     this.scene.add(mesh);
-    this.shotsCl.set(m.id, { id: m.id, from: m.from, x: m.x, y: m.y, a: m.a, life: 3.5, idx: -1, mesh });
-    if (m.from === myId) this.toast('🥭 Mangue-fusée !');
+    this.shotsCl.set(m.id, { id: m.id, from: m.from, tgt: m.tgt || 0, x: m.x, y: m.y, a: m.a, life: 3.5, idx: -1, mesh });
+    if (m.from === myId) this.toast('🥭 Mangue-fusée lancée !');
+    else if (m.tgt === myId) { this.toast('⚠️ Mangue en approche — esquive !'); if (audio) audio.beep(760, 0.12, 0.18); }
   }
   onShotX(m) {
     const sh = this.shotsCl.get(m.id); if (!sh) return;
@@ -581,7 +616,7 @@ class Race {
     const fx = Math.cos(me.a), fy = Math.sin(me.a);
     if (it === 'nitro') { me.gauge = Math.min(2, me.gauge + 1); if (audio) audio.pick(); send({ t: 'use' }); }
     else if (it === 'banane') { send({ t: 'use', x: me.x - fx * 32, y: me.y - fy * 32 }); if (audio) audio.throwIt(); }
-    else if (it === 'mangue') { send({ t: 'use', x: me.x + fx * 22, y: me.y + fy * 22, a: me.a }); if (audio) audio.throwIt(); }
+    else if (it === 'mangue') { send({ t: 'use', x: me.x + fx * 22, y: me.y + fy * 22, a: me.a, target: this.targetId || 0 }); if (audio) audio.throwIt(); }
     else send({ t: 'use' });   // délestage : le serveur diffuse
   }
   stepItems(dt) {
@@ -589,8 +624,11 @@ class Race {
     // fusées : suivent la piste, explosent sur un mur, un adversaire… ou moi
     for (const sh of [...this.shotsCl.values()]) {
       const nr = T.nearest(sh.x, sh.y, sh.idx >= 0 ? sh.idx : undefined); sh.idx = nr.i;
-      const d = T.dir[nr.i], ta = Math.atan2(d[1], d[0]);
-      sh.a = angLerp(sh.a, ta, Math.min(1, 2.2 * dt));
+      const tcar = sh.tgt ? this.cars.get(sh.tgt) : null;
+      let desired;
+      if (tcar && !tcar.fin) desired = Math.atan2(tcar.y - sh.y, tcar.x - sh.x);   // tête chercheuse, cadence limitée → esquivable
+      else { const d = T.dir[nr.i]; desired = Math.atan2(d[1], d[0]); }            // sinon suit la piste
+      sh.a = angLerp(sh.a, desired, Math.min(1, 2.0 * dt));
       sh.x += Math.cos(sh.a) * 700 * dt; sh.y += Math.sin(sh.a) * 700 * dt;
       sh.life -= dt;
       sh.mesh.position.set(sh.x, 6, sh.y); sh.mesh.rotation.y = -sh.a; sh.mesh.rotation.z -= 14 * dt;
@@ -879,6 +917,7 @@ class Race {
     this.stepOthers(dt);
     this.stepObjects(dt);
     this.stepItems(dt);
+    if (this.started && this.me && !this.me.fin) this.updateTargeting();
     if (this.darkT > 0) this.darkT -= dt;
     this.stepParticles(dt);
     if (this.me && (this.netT += dt) >= 0.05) { this.netT = 0; const me = this.me; send({ t: 's', d: [me.x, me.y, me.a, me.prog, me.vx, me.vy, me.flags] }); }

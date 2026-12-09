@@ -65,6 +65,7 @@
   #mini { position: absolute; left: 14px; bottom: max(14px, env(safe-area-inset-bottom)); width: 150px; height: 150px; opacity: .9; }
   #center { position: absolute; top: 22%; left: 0; right: 0; text-align: center; font-size: 70px; font-weight: 900; font-style: italic; color: var(--accent); text-shadow: 4px 4px 0 #c1121f, 0 0 30px rgba(0,0,0,.6); transition: transform .15s, opacity .3s; }
   #toast { position: absolute; top: 40%; left: 0; right: 0; text-align: center; font-size: 22px; font-weight: 800; text-shadow: 0 2px 6px #000; opacity: 0; transition: opacity .3s; }
+  #targetChip { position: absolute; top: 88px; left: 0; right: 0; text-align: center; font-size: 15px; font-weight: 800; color: #ff6b6b; text-shadow: 0 2px 4px #000; opacity: 0; transition: opacity .2s; }
   #feed { position: absolute; top: 90px; right: 14px; font-size: 13px; text-align: right; text-shadow: 0 1px 3px #000; }
   #feed div { background: rgba(0,0,0,.4); padding: 3px 8px; border-radius: 6px; margin-top: 4px; }
 
@@ -79,6 +80,7 @@
   #tTurbo { right: 18px; bottom: 262px; background: rgba(255,123,0,.3); }
   #tRam { right: 128px; bottom: 262px; background: rgba(230,57,70,.3); }
   #tItem { right: 73px; bottom: 374px; background: rgba(138,201,38,.3); }
+  #tTarget { left: 68px; bottom: 262px; width: 72px; height: 54px; border-radius: 14px; background: rgba(255,59,59,.28); font-size: 12px; }
   @media (orientation: portrait) { #tL, #tR { bottom: 200px; } }
   #rotate { position: fixed; inset: 0; background: #000; display: none; align-items: center; justify-content: center; text-align: center; font-size: 20px; padding: 30px; z-index: 50; }
 
@@ -105,7 +107,7 @@
         <input id="name" type="text" maxlength="14" placeholder="Ton nom" autocomplete="off">
         <div style="margin-top:14px" class="keys" id="keys">
           <b>Clavier :</b> <kbd>←</kbd><kbd>→</kbd> ou <kbd>A</kbd><kbd>D</kbd> tourner · <kbd>↓</kbd>/<kbd>S</kbd> freiner · <kbd>Espace</kbd> drift ·
-          <kbd>Maj</kbd>/<kbd>X</kbd> turbo · <kbd>Ctrl</kbd>/<kbd>C</kbd> coup de bélier · <kbd>↑</kbd>/<kbd>W</kbd> objet<br>
+          <kbd>Maj</kbd>/<kbd>X</kbd> turbo · <kbd>Ctrl</kbd>/<kbd>C</kbd> bélier · <kbd>↑</kbd>/<kbd>W</kbd> objet · <kbd>T</kbd> changer de cible<br>
           <b>Téléphone :</b> boutons à l'écran, tiens-le en paysage.<br>
           <span class="hint">L'accélération est automatique : tout passe par le pilotage, le drift et les chocs.</span>
         </div>
@@ -180,6 +182,7 @@
   <div id="feed"></div>
   <div id="center"></div>
   <div id="toast"></div>
+  <div id="targetChip"></div>
   <canvas id="mini" width="300" height="300"></canvas>
   <div id="speedo">
     <div id="itemSlot" class="empty"><span id="itemIco">—</span><small id="itemLbl">OBJET</small></div>
@@ -196,6 +199,7 @@
   <div class="btn" id="tTurbo">TURBO</div>
   <div class="btn" id="tRam">BÉLIER</div>
   <div class="btn" id="tItem">OBJET</div>
+  <div class="btn" id="tTarget">CIBLE</div>
 </div>
 <div id="rotate">📱 Tourne ton téléphone en mode paysage pour jouer</div>
 

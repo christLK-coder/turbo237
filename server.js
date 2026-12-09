@@ -170,7 +170,7 @@ wss.on('connection', ws => {
         if (!p.racing || !p.item) return;
         const it = p.item; p.item = null;
         if (it === 'banane') { const id = trapId++; const x = +m.x || 0, y = +m.y || 0; traps.push({ id, x, y }); broadcast({ t: 'trap', id, x, y, from: p.id }); }
-        else if (it === 'mangue') { const id = shotId++; shots.set(id, Date.now()); broadcast({ t: 'shot', id, from: p.id, x: +m.x || 0, y: +m.y || 0, a: +m.a || 0 }); }
+        else if (it === 'mangue') { const id = shotId++; shots.set(id, Date.now()); const tg = players.get(m.target | 0); const tgt = (tg && tg.racing && !tg.fin) ? tg.id : 0; broadcast({ t: 'shot', id, from: p.id, x: +m.x || 0, y: +m.y || 0, a: +m.a || 0, tgt }); }
         else if (it === 'delestage') broadcast({ t: 'dark', from: p.id });
         // nitro : effet local chez le joueur, rien à diffuser
         break;
