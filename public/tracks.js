@@ -98,7 +98,16 @@
       }
     }
 
-    return { name: def.name, w: def.width, pts, dir, N, L, bounds: { minX, minY, maxX, maxY }, nearest, trees, objects };
+    // caisses d'objets (power-ups) : rangées de 3 réparties sur le tour
+    const boxes = [];
+    const nbRows = 6;
+    for (let r = 0; r < nbRows; r++) {
+      const i = Math.floor((r + 0.25) * N / nbRows);
+      const p = pts[i], d = dir[i], nx = -d[1], ny = d[0];
+      for (const lat of [-0.3, 0, 0.3]) boxes.push({ x: p[0] + nx * lat * def.width, y: p[1] + ny * lat * def.width });
+    }
+
+    return { name: def.name, w: def.width, pts, dir, N, L, bounds: { minX, minY, maxX, maxY }, nearest, trees, objects, boxes };
   }
 
   root.TRACKS = TRACKS;

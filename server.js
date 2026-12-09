@@ -44,6 +44,11 @@ const players = new Map();
 let nextId = 1, phase = 'lobby', hostId = null, laps = 3, trackId = 0;
 let raceStart = 0, firstFinish = 0, finishCount = 0, raceNo = 0;
 let objects = []; // objets poussables de la course en cours
+let boxes = [];   // caisses d'objets (power-ups)
+let traps = [];   // pièges posés (bananes)
+const shots = new Map(); // fusées en vol (anti-doublon des impacts)
+let trapId = 1, shotId = 1;
+const ITEMS = ['banane', 'mangue', 'delestage', 'nitro'];
 
 const send = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
 function broadcast(m) {
@@ -73,15 +78,15 @@ function endRace() {
     return { id: p.id, name: p.name, color: p.color, vehicle: p.vehicle, time: p.fin ? p.time : null, place: i + 1, best: p.best || null, pts, total: p.points };
   });
   broadcast({ t: 'res', rank, raceNo });
-  for (const p of players.values()) { p.racing = false; p.fin = false; p.s = null; }
+  for (const p of players.values()) { p.racing = false; p.fin = false; p.s = null; p.item = null; }
   phase = 'lobby';
-  objects = [];
+  objects = []; boxes = []; traps = []; shots.clear();
   broadcast(lobbyMsg());
   console.log('🏁 Course terminée :', rank.map(r => `${r.place}. ${r.name}`).join('  '));
 }
 
 wss.on('connection', ws => {
-  const p = { id: nextId++, ws, name: 'Pilote', color: COLORS[0], vehicle: 0, joined: false, racing: false, fin: false, s: null, points: 0, wins: 0 };
+  const p = { id: nextId++, ws, name: 'Pilote', color: COLORS[0], vehicle: 0, joined: false, racing: false, fin: false, s: null, points: 0, wins: 0, item: null };
   players.set(p.id, p);
   send(ws, { t: 'welcome', id: p.id, colors: COLORS });
 
@@ -121,9 +126,11 @@ wss.on('connection', ws => {
         phase = 'race'; finishCount = 0; firstFinish = 0; raceNo++;
         const delay = 4000;
         raceStart = Date.now() + delay;
-        for (const r of racers) { r.racing = true; r.fin = false; r.s = null; r.time = null; r.best = null; }
+        for (const r of racers) { r.racing = true; r.fin = false; r.s = null; r.time = null; r.best = null; r.item = null; }
         const track = buildTrack(TRACKS[trackId]);
         objects = track.objects.map((o, k) => ({ k, type: o.type, x: o.x, y: o.y, vx: 0, vy: 0, moved: false }));
+        boxes = track.boxes.map((b, k) => ({ k, active: true, at: 0 }));
+        traps = []; shots.clear();
         broadcast({ t: 'go', trackId, laps, delay, raceNo, slots: racers.map(r => ({ id: r.id, name: r.name, color: r.color, vehicle: r.vehicle })) });
         broadcast(lobbyMsg());
         console.log(`🚦 Course ${raceNo} : ${racers.length} pilote(s), ${laps} tour(s), circuit « ${TRACKS[trackId].name} »`);
@@ -147,6 +154,41 @@ wss.on('connection', ws => {
         if (!p.racing) return;
         const v = players.get(m.id | 0);
         if (v && v.racing) send(v.ws, { t: 'hit', from: p.id, vx: +m.vx || 0, vy: +m.vy || 0, spin: +m.spin || 0 });
+        break;
+      }
+      case 'box': { // ramassage d'une caisse d'objet
+        if (!p.racing || phase !== 'race') return;
+        const b = boxes[m.k | 0];
+        if (!b || !b.active || p.item) return;
+        b.active = false; b.at = Date.now() + 10000;
+        p.item = ITEMS[Math.floor(Math.random() * ITEMS.length)];
+        broadcast({ t: 'boxT', k: b.k });
+        send(ws, { t: 'item', it: p.item });
+        break;
+      }
+      case 'use': { // utilisation de l'objet en stock (le serveur sait lequel)
+        if (!p.racing || !p.item) return;
+        const it = p.item; p.item = null;
+        if (it === 'banane') { const id = trapId++; const x = +m.x || 0, y = +m.y || 0; traps.push({ id, x, y }); broadcast({ t: 'trap', id, x, y, from: p.id }); }
+        else if (it === 'mangue') { const id = shotId++; shots.set(id, Date.now()); broadcast({ t: 'shot', id, from: p.id, x: +m.x || 0, y: +m.y || 0, a: +m.a || 0 }); }
+        else if (it === 'delestage') broadcast({ t: 'dark', from: p.id });
+        // nitro : effet local chez le joueur, rien à diffuser
+        break;
+      }
+      case 'trapHit': { // la victime a roulé sur un piège
+        if (!p.racing) return;
+        const i = traps.findIndex(tr => tr.id === (m.id | 0));
+        if (i < 0) return;
+        traps.splice(i, 1);
+        broadcast({ t: 'trapX', id: m.id | 0, victim: p.id });
+        break;
+      }
+      case 'boom': { // la victime a été touchée par une fusée
+        if (!p.racing) return;
+        const id = m.id | 0;
+        if (!shots.has(id)) return;
+        shots.delete(id);
+        broadcast({ t: 'shotX', id, victim: p.id });
         break;
       }
       case 'lap': {
@@ -191,6 +233,9 @@ setInterval(() => {
     o.vx *= f; o.vy *= f;
     if (Math.abs(o.vx) < 1 && Math.abs(o.vy) < 1) { o.vx = o.vy = 0; }
   }
+  const now = Date.now();
+  for (const b of boxes) if (!b.active && now >= b.at) { b.active = true; broadcast({ t: 'boxU', k: b.k }); }
+  for (const [id, t0] of shots) if (now - t0 > 5000) shots.delete(id);
   if (++tick % 3 !== 0) return; // ~17 Hz
   const racers = [...players.values()].filter(p => p.racing);
   if (!racers.length) { phase = 'lobby'; objects = []; broadcast(lobbyMsg()); return; }

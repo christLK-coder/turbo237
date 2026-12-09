@@ -89,6 +89,14 @@ function handle(m) {
     case 'go': startRace(m); break;
     case 'st': if (race) race.onState(m); break;
     case 'hit': if (race) race.onHit(m); break;
+    case 'item': if (race) race.onItem(m); break;
+    case 'boxT': if (race) race.onBox(m.k, false); break;
+    case 'boxU': if (race) race.onBox(m.k, true); break;
+    case 'trap': if (race) race.onTrap(m); break;
+    case 'trapX': if (race) race.onTrapX(m); break;
+    case 'shot': if (race) race.onShot(m); break;
+    case 'shotX': if (race) race.onShotX(m); break;
+    case 'dark': if (race) race.onDark(m); break;
     case 'fin': if (race) race.onFinish(m); break;
     case 'left': if (race) race.removeCar(m.id); break;
     case 'res': showResults(m); break;
@@ -210,21 +218,31 @@ function makeAudio() {
       o.connect(og); og.connect(master); o.start(); o.stop(t + 0.6);
     },
     ram() { thud(0.8, 90); burst(180, 0.35, 0.55, 'lowpass'); },
+    pick() { beep(660, 0.09, 0.16); setTimeout(() => beep(880, 0.09, 0.16), 80); setTimeout(() => beep(1175, 0.14, 0.18), 160); },
+    throwIt() { burst(900, 0.22, 0.25, 'bandpass'); },
+    boom() { thud(0.85, 70); burst(240, 0.4, 0.45, 'lowpass'); },
+    slip() { burst(520, 0.3, 0.25); beep(320, 0.25, 0.1); },
+    dark() {
+      const t = ctx.currentTime;
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.8);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+      o.connect(g); g.connect(master); o.start(); o.stop(t + 0.9);
+    },
     beep,
     stop() { eg.gain.setTargetAtTime(0, ctx.currentTime, 0.1); for (const l of [drift, wind, scr]) l.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); }
   };
 }
 
 // ================= ENTRÉES =================
-const input = { steer: 0, left: false, right: false, brake: false, drift: false, turbo: false, ram: false };
-const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'brake', KeyS: 'brake', Space: 'drift', ShiftLeft: 'turbo', ShiftRight: 'turbo', KeyX: 'turbo', ControlLeft: 'ram', ControlRight: 'ram', KeyC: 'ram', ArrowUp: null, KeyW: null };
+const input = { steer: 0, left: false, right: false, brake: false, drift: false, turbo: false, ram: false, item: false };
+const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'brake', KeyS: 'brake', Space: 'drift', ShiftLeft: 'turbo', ShiftRight: 'turbo', KeyX: 'turbo', ControlLeft: 'ram', ControlRight: 'ram', KeyC: 'ram', ArrowUp: 'item', KeyW: 'item' };
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.code in KEYS) { e.preventDefault(); if (KEYS[e.code]) input[KEYS[e.code]] = true; } });
 addEventListener('keyup', e => { if (e.target.tagName === 'INPUT') return; if (e.code in KEYS) { e.preventDefault(); if (KEYS[e.code]) input[KEYS[e.code]] = false; } });
 addEventListener('blur', () => { for (const k in input) if (typeof input[k] === 'boolean') input[k] = false; });
 
 // Tactile : plusieurs doigts, glissement entre gauche/droite
 (() => {
-  const map = { tL: 'left', tR: 'right', tBrake: 'brake', tDrift: 'drift', tTurbo: 'turbo', tRam: 'ram' };
+  const map = { tL: 'left', tR: 'right', tBrake: 'brake', tDrift: 'drift', tTurbo: 'turbo', tRam: 'ram', tItem: 'item' };
   const btns = Object.keys(map).map(id => $(id));
   const pointers = new Map();
   const refresh = () => {
@@ -341,6 +359,42 @@ class Race {
     sc.add(this.skids);
 
     this.fxv = $('fxv'); this.fxflash = $('fxflash');
+
+    // caisses d'objets (power-ups) : cadeaux flottants, cachés quand ramassés
+    this.item = null; this.updateItemHUD();
+    this.trapsCl = new Map(); this.shotsCl = new Map(); this.darkT = 0;
+    const giftGeo = new THREE.BoxGeometry(11, 11, 11);
+    const giftMat = new THREE.MeshLambertMaterial({ color: 0xffb703 });
+    const ribMat = new THREE.MeshLambertMaterial({ color: 0xc1121f });
+    const ribGeo1 = new THREE.BoxGeometry(11.6, 11.6, 3.2), ribGeo2 = new THREE.BoxGeometry(3.2, 11.6, 11.6);
+    this.boxes = T.boxes.map((b, k) => {
+      const grp = new THREE.Group();
+      const m1 = new THREE.Mesh(giftGeo, giftMat); m1.castShadow = true; grp.add(m1);
+      grp.add(new THREE.Mesh(ribGeo1, ribMat)); grp.add(new THREE.Mesh(ribGeo2, ribMat));
+      grp.position.set(b.x, 10, b.y); grp.rotation.y = k * 0.7;
+      sc.add(grp);
+      return { k, x: b.x, y: b.y, mesh: grp, active: true };
+    });
+  }
+
+  // petit régime de bananes posé au sol
+  makeBananaMesh() {
+    const g = new THREE.Group(), yel = new THREE.MeshLambertMaterial({ color: 0xf7c600 });
+    for (const [a, x, z] of [[0, 2.5, 0], [2.1, -1.2, 2.2], [4.2, -1.2, -2.2]]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(6, 2.2, 3), yel);
+      b.position.set(x, 1.4, z); b.rotation.y = a; b.rotation.z = 0.25; b.castShadow = true; g.add(b);
+    }
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 1.6), new THREE.MeshLambertMaterial({ color: 0x7a4a1f }));
+    tip.position.y = 3; g.add(tip);
+    return g;
+  }
+  makeShotMesh() {
+    const g = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.SphereGeometry(4.5, 10, 8), new THREE.MeshLambertMaterial({ color: 0xff8800, emissive: 0xcc4400 }));
+    m.scale.x = 1.35; g.add(m);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(3, 0.8, 2), new THREE.MeshLambertMaterial({ color: 0x3da35d }));
+    leaf.position.set(-5, 2, 0); g.add(leaf);
+    return g;
   }
 
   makeSpeedLines() {
@@ -433,7 +487,7 @@ class Race {
       this.cars.set(s.id, car);
     });
     const me = this.me = this.cars.get(myId);
-    if (me) { me.prevIdx = me.idx; me.armed = false; me.gauge = 0; me.turboT = 0; me.ramT = 0; me.ramDir = 0; me.lapStart = 0; me.best = null; me.grass = false; me.drifting = false; me.slip = false; }
+    if (me) { me.prevIdx = me.idx; me.armed = false; me.gauge = 0; me.turboT = 0; me.ramT = 0; me.ramDir = 0; me.lapStart = 0; me.best = null; me.grass = false; me.drifting = false; me.slip = false; me.slowT = 0; }
     this.camPos = new THREE.Vector3(); this.camLook = new THREE.Vector3();
     if (me) { this.camPos.set(me.x - Math.cos(me.a) * 60, 30, me.y - Math.sin(me.a) * 60); this.camLook.set(me.x, 5, me.y); }
   }
@@ -467,6 +521,111 @@ class Race {
   onFinish(m) {
     this.places.set(m.id, m.place);
     if (m.id !== myId) this.feed(`${esc(m.name)} termine ${m.place === 1 ? '1er' : m.place + 'e'} · ${fmt(m.time)}`);
+  }
+
+  // ---------- Power-ups ----------
+  updateItemHUD() {
+    const ITEM_INFO = { banane: ['🍌', 'BANANES'], mangue: ['🥭', 'MANGUE'], delestage: ['⚡', 'DÉLESTAGE'], nitro: ['🔥', 'NITRO'] };
+    const s = $('itemSlot'); if (!s) return;
+    const info = this.item ? ITEM_INFO[this.item] : null;
+    $('itemIco').textContent = info ? info[0] : '—';
+    $('itemLbl').textContent = info ? info[1] : 'OBJET';
+    s.classList.toggle('empty', !this.item);
+    if (info) { s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); }
+  }
+  onItem(m) { this.item = m.it; this.updateItemHUD(); if (audio) audio.pick(); }
+  onBox(k, up) {
+    const b = this.boxes[k]; if (!b) return;
+    b.active = up; b.mesh.visible = up;
+    if (!up) this.emit('spark', b.x, b.y, 10, 70, 30);
+  }
+  onTrap(m) {
+    const mesh = this.makeBananaMesh();
+    mesh.position.set(m.x, 0, m.y);
+    this.scene.add(mesh);
+    this.trapsCl.set(m.id, { id: m.id, x: m.x, y: m.y, mesh, grace: m.from === myId ? 1.2 : 0 });
+  }
+  onTrapX(m) {
+    const tr = this.trapsCl.get(m.id); if (!tr) return;
+    this.scene.remove(tr.mesh); this.trapsCl.delete(m.id);
+    if (m.victim !== myId) this.emit('dust', tr.x, tr.y, 8, 50, 20);
+  }
+  onShot(m) {
+    const mesh = this.makeShotMesh();
+    mesh.position.set(m.x, 6, m.y);
+    this.scene.add(mesh);
+    this.shotsCl.set(m.id, { id: m.id, from: m.from, x: m.x, y: m.y, a: m.a, life: 3.5, idx: -1, mesh });
+    if (m.from === myId) this.toast('🥭 Mangue-fusée !');
+  }
+  onShotX(m) {
+    const sh = this.shotsCl.get(m.id); if (!sh) return;
+    this.explodeShot(sh, false);
+  }
+  explodeShot(sh, silent) {
+    this.scene.remove(sh.mesh); this.shotsCl.delete(sh.id);
+    this.emit('flame', sh.x, sh.y, 14, 90, 30); this.emit('spark', sh.x, sh.y, 10, 110, 35);
+    if (!silent && audio) audio.boom();
+  }
+  onDark(m) {
+    const me = this.me;
+    if (m.from === myId) { this.toast('⚡ Tu as coupé le courant du quartier !'); return; }
+    if (me && !me.fin) { me.slowT = 3; this.darkT = 2.2; }
+    const from = this.cars.get(m.from);
+    this.toast(`⚡ DÉLESTAGE de ${from ? esc(from.name) : '?'} ! Moteurs au ralenti…`);
+    if (audio) audio.dark();
+  }
+  useItem() {
+    const me = this.me, it = this.item;
+    if (!it || !me) return;
+    this.item = null; this.updateItemHUD();
+    const fx = Math.cos(me.a), fy = Math.sin(me.a);
+    if (it === 'nitro') { me.gauge = Math.min(2, me.gauge + 1); if (audio) audio.pick(); send({ t: 'use' }); }
+    else if (it === 'banane') { send({ t: 'use', x: me.x - fx * 32, y: me.y - fy * 32 }); if (audio) audio.throwIt(); }
+    else if (it === 'mangue') { send({ t: 'use', x: me.x + fx * 22, y: me.y + fy * 22, a: me.a }); if (audio) audio.throwIt(); }
+    else send({ t: 'use' });   // délestage : le serveur diffuse
+  }
+  stepItems(dt) {
+    const me = this.me, T = this.track;
+    // fusées : suivent la piste, explosent sur un mur, un adversaire… ou moi
+    for (const sh of [...this.shotsCl.values()]) {
+      const nr = T.nearest(sh.x, sh.y, sh.idx >= 0 ? sh.idx : undefined); sh.idx = nr.i;
+      const d = T.dir[nr.i], ta = Math.atan2(d[1], d[0]);
+      sh.a = angLerp(sh.a, ta, Math.min(1, 2.2 * dt));
+      sh.x += Math.cos(sh.a) * 700 * dt; sh.y += Math.sin(sh.a) * 700 * dt;
+      sh.life -= dt;
+      sh.mesh.position.set(sh.x, 6, sh.y); sh.mesh.rotation.y = -sh.a; sh.mesh.rotation.z -= 14 * dt;
+      if (Math.random() < 0.6) this.emit('flame', sh.x, sh.y, 1, 15, 4);
+      if (sh.life <= 0 || nr.d > T.w / 2 + FENCE) { this.explodeShot(sh, sh.life <= 0); continue; }
+      if (me && !me.fin && sh.from !== myId && Math.hypot(me.x - sh.x, me.y - sh.y) < me.st.r + 9) {
+        me.vx += Math.cos(sh.a) * 420; me.vy += Math.sin(sh.a) * 420; me.spin += 3.5; me.slowT = 0.8; me.joltT = 0.35;
+        this.shake = 0.45; this.flash('rgba(255,140,30,.4)', 0.4);
+        this.toast('🥭 Touché par une mangue-fusée !');
+        send({ t: 'boom', id: sh.id });
+        this.explodeShot(sh, false);
+      }
+    }
+    if (!me || me.fin) return;
+    // ramassage des caisses
+    if (!this.item) {
+      for (const b of this.boxes) {
+        if (!b.active) continue;
+        const dx = me.x - b.x, dy = me.y - b.y;
+        if (dx * dx + dy * dy < (me.st.r + 9) ** 2) { b.active = false; send({ t: 'box', k: b.k }); if (audio) audio.clink(); break; }
+      }
+    }
+    // pièges bananes
+    for (const tr of this.trapsCl.values()) {
+      if (tr.grace > 0) { tr.grace -= dt; continue; }
+      if (Math.hypot(me.x - tr.x, me.y - tr.y) < me.st.r + 9) {
+        me.spin += (Math.random() < 0.5 ? -1 : 1) * 5; me.slowT = 1.2;
+        this.shake = 0.25; this.toast('🍌 Glissade sur les bananes !');
+        this.emit('dust', tr.x, tr.y, 10, 50, 20);
+        if (audio) audio.slip();
+        this.scene.remove(tr.mesh); this.trapsCl.delete(tr.id);
+        send({ t: 'trapHit', id: tr.id });
+        break;
+      }
+    }
   }
 
   // ---------- HUD ----------
@@ -535,6 +694,7 @@ class Race {
     if (me.turboT > 0) vmax *= 1.45;
     if (me.slip) vmax *= 1.12;
     if (me.grass) vmax *= 1 - 0.5 * clamp(st.grass, 0, 1.2) / 1.2;
+    if (me.slowT > 0) vmax *= 0.55;   // bananes ou délestage
     if (me.fin) vmax *= 0.6;
 
     // moteur / frein
@@ -556,9 +716,12 @@ class Race {
       if (Math.abs(vl) > 25 && me.skidAcc > 8) { me.skidAcc = 0; this.dropSkid(me); }
     }
 
-    // turbo / bélier
+    // turbo / bélier / objet
     if (me.turboT > 0) me.turboT -= dt;
     if (me.ramT > 0) me.ramT -= dt;
+    if (me.slowT > 0) me.slowT -= dt;
+    if (inp.item && !me.itemLatch && !me.fin) this.useItem();
+    me.itemLatch = inp.item;
     if (inp.turbo && !me.turboLatch && me.gauge >= 1 && me.turboT <= 0 && !me.fin) { me.gauge -= 1; me.turboT = 1.6; if (audio) audio.turbo(); }
     me.turboLatch = inp.turbo;
     if (inp.ram && !me.ramLatch && me.gauge >= 1 && me.ramT <= 0 && !me.fin) {
@@ -715,12 +878,20 @@ class Race {
     if (this.me) this.stepMe(dt);
     this.stepOthers(dt);
     this.stepObjects(dt);
+    this.stepItems(dt);
+    if (this.darkT > 0) this.darkT -= dt;
     this.stepParticles(dt);
     if (this.me && (this.netT += dt) >= 0.05) { this.netT = 0; const me = this.me; send({ t: 's', d: [me.x, me.y, me.a, me.prog, me.vx, me.vy, me.flags] }); }
   }
 
   render(frame, now) {
     const me = this.me;
+    // caisses d'objets : flottement et rotation
+    for (const b of this.boxes) {
+      if (!b.active) continue;
+      b.mesh.rotation.y += 1.6 * frame;
+      b.mesh.position.y = 10 + Math.sin(now * 0.003 + b.k) * 2.2;
+    }
     // meshes
     for (const c of this.cars.values()) {
       const m = c.mesh;
@@ -766,7 +937,7 @@ class Race {
       if (this.hudT > 0.08) {
         this.hudT = 0;
         $('speed').innerHTML = `${Math.round(Math.abs(me.vf || 0) * 0.5)}<small> km/h</small>`;
-        if (this.fxv) this.fxv.style.opacity = clamp((spF - 0.6) * 0.8, 0, 0.45) + (boost ? 0.1 : 0);
+        if (this.fxv) this.fxv.style.opacity = Math.max(clamp((spF - 0.6) * 0.8, 0, 0.45) + (boost ? 0.1 : 0), this.darkT > 0 ? 0.3 + this.darkT * 0.2 : 0);
         $('lap').textContent = `${Math.min(me.lap + 1, this.laps)} / ${this.laps}`;
         $('time').textContent = this.started ? fmt(now - this.startAt) : '0:00.0';
         const bars = $('gauge').children;

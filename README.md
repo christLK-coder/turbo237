@@ -18,6 +18,24 @@ Si les amis n'arrivent pas à se connecter : vérifie que tout le monde est sur 
 et autorise Node.js dans le pare-feu Windows (la première fois, Windows pose la question —
 réponds « Autoriser » pour les réseaux privés). Un autre port : `node server.js 4000`.
 
+## Jouer par internet (amis à distance)
+
+Double-clique sur **JOUER-EN-LIGNE.bat** : le script télécharge une seule fois le tunnel
+Cloudflare (gratuit), lance le serveur et affiche une adresse publique du type
+`https://xxxx.trycloudflare.com` à envoyer à tes amis — ils peuvent jouer depuis n'importe où.
+Aucun port à ouvrir, aucune configuration de box : le tunnel est une connexion sortante,
+ta machine n'est pas exposée. L'adresse change à chaque lancement.
+
+## Objets et pièges
+
+Roule sur une **caisse cadeau** pour recevoir un objet, puis utilise-le avec **↑ / W**
+(bouton **OBJET** sur téléphone) :
+- 🍌 **Bananes** : lâchées derrière toi, font partir en tête-à-queue celui qui roule dessus.
+- 🥭 **Mangue-fusée** : file le long de la piste et explose sur le premier touché.
+- ⚡ **Délestage** : coupure de courant générale — tous les adversaires roulent au ralenti 3 s.
+- 🔥 **Nitro** : remplit un segment de jauge immédiatement.
+Les caisses réapparaissent au bout de 10 secondes.
+
 ## Comment on joue
 
 L'accélération est automatique : tout passe par le pilotage.
