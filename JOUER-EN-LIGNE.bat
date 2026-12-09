@@ -6,7 +6,7 @@ where node >nul 2>nul || (echo Installe d'abord Node.js : https://nodejs.org & p
 if not exist tools mkdir tools
 if not exist tools\cloudflared.exe (
   echo Telechargement du tunnel Cloudflare ^(une seule fois, ~60 Mo^)...
-  powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest -Uri 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' -OutFile 'tools\cloudflared.exe'"
+  curl.exe -L --retry 3 -o tools\cloudflared.exe https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe
   if not exist tools\cloudflared.exe (echo Echec du telechargement. Verifie ta connexion. & pause & exit /b 1)
 )
 
