@@ -303,7 +303,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
 
   // --- éléments uniques ---
   const rowOff = { front: half + BARRIER + 14, mid: half + BARRIER + 36, build: half + BARRIER + 46, back: half + BARRIER + 130 };
-  for (const [i, s] of [[N - 9, 1], [9, -1]]) { const q = P(i, s * (half + BARRIER + 36)); place('grandstand', q[0], q[2], faceTrack(i, s), { color: s > 0 ? 0xffb703 : 0x1e8a4c, minTrack: half + BARRIER + 8, cells: ['shop10', 'shop14', 'shop8'] }); }
+  // tribunes : remplacées par le modèle Blender public/models/grandstand.glb (posé dans game.js, zone de départ)
   if (TH.zones.some(z => z[1] === 'carrefour')) {
     const z0 = TH.zones.findIndex(z => z[1] === 'carrefour'), f = (TH.zones[z0 - 1][0] + TH.zones[z0][0]) / 2;
     for (const d of [0, 6, -6, 12, -12, 18, -18]) { let ok = false; for (const s of [-1, 1]) { const i = Math.round(f * N) + d, q = P(i, s * (half + BARRIER + 46)); if (place('station', q[0], q[2], faceTrack(i, s), { color: 0xd62828, minTrack: half + BARRIER + 40 })) { ok = true; break; } } if (ok) break; }

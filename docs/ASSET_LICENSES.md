@@ -11,6 +11,7 @@ utilisation commerciale. Les outils externes (non redistribués dans le jeu) son
 | `public/models/Textures/colormap.png` | Kenney (Car Kit) | idem | CC0 1.0 | Aucune | 2026-12-08 |
 | Modèles procéduraux (benskin, bus, buggy, décor, pistes) | Projet TURBO 237 | — | Propriété du projet | — | — |
 | `public/models/gate.glb` (portique départ/arrivée) | Projet TURBO 237 (modélisé dans Blender via le pipeline MCP) | — | Propriété du projet | — | 2026-12-09 |
+| `public/models/grandstand.glb` (tribune spectateurs) | Projet TURBO 237 (modélisé dans Blender via le pipeline MCP) | — | Propriété du projet | — | 2026-12-09 |
 | Three.js r170 (`public/vendor/three.module.js`, GLTFLoader, BufferGeometryUtils) | three.js | https://threejs.org | MIT | Voir en-têtes | 2026-12-08 |
 
 ## Outils externes (NON redistribués dans le jeu)

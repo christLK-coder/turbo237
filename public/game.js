@@ -321,8 +321,9 @@ class Race {
     this.env = buildEnvironment({ scene: sc, track: T, trackId: this.trackId, Q, renderer: this.renderer });
     this.sun = this.env.sun;
 
-    // portique de départ/arrivée (modèle Blender maison, public/models/gate.glb)
+    // portique de départ/arrivée + tribunes (modèles Blender maison)
     this.loadGate(sc, T);
+    this.loadGrandstands(sc, T);
 
     // objets poussables
     // fûts et cônes : deux géométries partagées (couleurs par sommet), un seul matériau
@@ -414,6 +415,22 @@ class Race {
     };
     if (Race.gateTpl) return place(Race.gateTpl);
     new GLTFLoader().load('models/gate.glb', gltf => { Race.gateTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Portique non chargé', e));
+  }
+  loadGrandstands(sc, T) {
+    const half = T.w / 2, L = half + 118;                    // juste au-delà de la barrière
+    const spots = [[T.N - 9, 1], [9, -1]];                   // une tribune de chaque côté du départ
+    const place = tpl => {
+      for (const [i, s] of spots) {
+        const g = tpl.clone(true);
+        const p = T.pts[i], d = T.dir[i], nx = -d[1], ny = d[0];
+        g.position.set(p[0] + nx * s * L, 0, p[1] + ny * s * L);
+        g.rotation.y = Math.atan2(s * d[1], -s * d[0]);      // face à la piste
+        g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+        sc.add(g);
+      }
+    };
+    if (Race.standTpl) return place(Race.standTpl);
+    new GLTFLoader().load('models/grandstand.glb', gltf => { Race.standTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Tribune non chargée', e));
   }
   makeReticle() {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
