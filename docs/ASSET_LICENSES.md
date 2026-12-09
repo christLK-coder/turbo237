@@ -10,6 +10,7 @@ utilisation commerciale. Les outils externes (non redistribués dans le jeu) son
 | Car Kit (taxi, suv-luxury, race, truck, roue tracteur) → `public/models/*.glb` | Kenney | https://kenney.nl/assets/car-kit | CC0 1.0 | Aucune requise | 2026-12-08 |
 | `public/models/Textures/colormap.png` | Kenney (Car Kit) | idem | CC0 1.0 | Aucune | 2026-12-08 |
 | Modèles procéduraux (benskin, bus, buggy, décor, pistes) | Projet TURBO 237 | — | Propriété du projet | — | — |
+| `public/models/gate.glb` (portique départ/arrivée) | Projet TURBO 237 (modélisé dans Blender via le pipeline MCP) | — | Propriété du projet | — | 2026-12-09 |
 | Three.js r170 (`public/vendor/three.module.js`, GLTFLoader, BufferGeometryUtils) | three.js | https://threejs.org | MIT | Voir en-têtes | 2026-12-08 |
 
 ## Outils externes (NON redistribués dans le jeu)

@@ -4,6 +4,7 @@ import { VEHICLES, buildVehicle, onVehiclesReady } from './vehicles.js';
 import './tracks.js';
 import { detectQuality, Kit } from './gfx/kit.js';
 import { buildEnvironment } from './gfx/environment.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
 
 const Q = detectQuality();   // qualité graphique adaptée à l'appareil (forçable : ?q=low|medium|high)
 
@@ -320,6 +321,9 @@ class Race {
     this.env = buildEnvironment({ scene: sc, track: T, trackId: this.trackId, Q, renderer: this.renderer });
     this.sun = this.env.sun;
 
+    // portique de départ/arrivée (modèle Blender maison, public/models/gate.glb)
+    this.loadGate(sc, T);
+
     // objets poussables
     // fûts et cônes : deux géométries partagées (couleurs par sommet), un seul matériau
     const objMat = new THREE.MeshLambertMaterial({ vertexColors: true }), objGeo = {};
@@ -396,6 +400,20 @@ class Race {
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(3, 0.8, 2), new THREE.MeshLambertMaterial({ color: 0x3da35d }));
     leaf.position.set(-5, 2, 0); g.add(leaf);
     return g;
+  }
+  loadGate(sc, T) {
+    const place = tpl => {
+      const g = tpl.clone(true);
+      const s = (T.w / 2 + 14) / 92;                  // piliers juste en dehors de la piste
+      g.scale.setScalar(s);
+      const p = T.pts[0], d = T.dir[0];
+      g.position.set(p[0], 0, p[1]);
+      g.rotation.y = Math.atan2(d[0], d[1]) + Math.PI; // largeur en travers, texte face aux voitures
+      g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      sc.add(g);
+    };
+    if (Race.gateTpl) return place(Race.gateTpl);
+    new GLTFLoader().load('models/gate.glb', gltf => { Race.gateTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Portique non chargé', e));
   }
   makeReticle() {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
