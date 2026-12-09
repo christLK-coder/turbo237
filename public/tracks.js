@@ -98,13 +98,17 @@
       }
     }
 
-    // caisses d'objets (power-ups) : rangées de 3 réparties sur le tour
+    // caisses d'objets (power-ups) : larges rangées qui barrent toute la piste,
+    // impossibles à rater quel que soit ton placement (style Beach Buggy)
     const boxes = [];
-    const nbRows = 6;
+    const nbRows = 8;
     for (let r = 0; r < nbRows; r++) {
-      const i = Math.floor((r + 0.25) * N / nbRows);
+      const i = Math.floor((r + 0.5) * N / nbRows);
       const p = pts[i], d = dir[i], nx = -d[1], ny = d[0];
-      for (const lat of [-0.3, 0, 0.3]) boxes.push({ x: p[0] + nx * lat * def.width, y: p[1] + ny * lat * def.width });
+      for (const f of [-0.72, -0.24, 0.24, 0.72]) {
+        const lat = f * (def.width / 2);
+        boxes.push({ x: p[0] + nx * lat, y: p[1] + ny * lat });
+      }
     }
 
     return { name: def.name, w: def.width, pts, dir, N, L, bounds: { minX, minY, maxX, maxY }, nearest, trees, objects, boxes };

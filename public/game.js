@@ -16,6 +16,16 @@ const fmt = ms => { const s = Math.floor(ms / 1000), d = Math.floor((ms % 1000) 
 const ordinal = n => n === 1 ? '1<sup>er</sup>' : `${n}<sup>e</sup>`;
 const isTouch = matchMedia('(pointer: coarse)').matches;
 
+// retire les couleurs du drapeau (vert/rouge) des modèles Blender → identité noir + jaune TURBO 237
+const NO_FLAG = { G237_Green: 0x131315, G237_Red: 0x131315, GS_CM_Green: 0x131315, GS_CM_Red: 0x131315 };
+function recolorNoFlag(root) {
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const ms = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of ms) if (m && NO_FLAG[m.name] !== undefined) m.color.setHex(NO_FLAG[m.name]);
+  });
+}
+
 // ---------- Constantes physiques ----------
 const BASE_VMAX = 430, BASE_ACCEL = 300, BASE_TURN = 2.5;
 const FENCE = 100;          // distance au-delà du bord où l'on est repoussé
@@ -369,15 +379,15 @@ class Race {
     this.item = null; this.targetId = null; this.updateItemHUD();
     this.trapsCl = new Map(); this.shotsCl = new Map(); this.darkT = 0;
     this.reticle = this.makeReticle(); sc.add(this.reticle);
-    const giftGeo = new THREE.BoxGeometry(11, 11, 11);
-    const giftMat = new THREE.MeshLambertMaterial({ color: 0xffb703 });
-    const ribMat = new THREE.MeshLambertMaterial({ color: 0xc1121f });
-    const ribGeo1 = new THREE.BoxGeometry(11.6, 11.6, 3.2), ribGeo2 = new THREE.BoxGeometry(3.2, 11.6, 11.6);
+    const giftGeo = new THREE.BoxGeometry(14, 14, 14);
+    const giftMat = new THREE.MeshLambertMaterial({ color: 0xffb703, emissive: 0x7a5200 });
+    const ribMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const ribGeo1 = new THREE.BoxGeometry(14.6, 14.6, 4), ribGeo2 = new THREE.BoxGeometry(4, 14.6, 14.6);
     this.boxes = T.boxes.map((b, k) => {
       const grp = new THREE.Group();
       const m1 = new THREE.Mesh(giftGeo, giftMat); m1.castShadow = true; grp.add(m1);
       grp.add(new THREE.Mesh(ribGeo1, ribMat)); grp.add(new THREE.Mesh(ribGeo2, ribMat));
-      grp.position.set(b.x, 10, b.y); grp.rotation.y = k * 0.7;
+      grp.position.set(b.x, 9, b.y); grp.rotation.y = k * 0.7;
       sc.add(grp);
       return { k, x: b.x, y: b.y, mesh: grp, active: true };
     });
@@ -414,7 +424,7 @@ class Race {
       sc.add(g);
     };
     if (Race.gateTpl) return place(Race.gateTpl);
-    new GLTFLoader().load('models/gate.glb', gltf => { Race.gateTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Portique non chargé', e));
+    new GLTFLoader().load('models/gate.glb', gltf => { recolorNoFlag(gltf.scene); Race.gateTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Portique non chargé', e));
   }
   loadGrandstands(sc, T) {
     const half = T.w / 2, L = half + 118;                    // juste au-delà de la barrière
@@ -430,7 +440,7 @@ class Race {
       }
     };
     if (Race.standTpl) return place(Race.standTpl);
-    new GLTFLoader().load('models/grandstand.glb', gltf => { Race.standTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Tribune non chargée', e));
+    new GLTFLoader().load('models/grandstand.glb', gltf => { recolorNoFlag(gltf.scene); Race.standTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Tribune non chargée', e));
   }
   makeReticle() {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
@@ -683,7 +693,7 @@ class Race {
       for (const b of this.boxes) {
         if (!b.active) continue;
         const dx = me.x - b.x, dy = me.y - b.y;
-        if (dx * dx + dy * dy < (me.st.r + 9) ** 2) { b.active = false; send({ t: 'box', k: b.k }); if (audio) audio.clink(); break; }
+        if (dx * dx + dy * dy < (me.st.r + 16) ** 2) { b.active = false; send({ t: 'box', k: b.k }); if (audio) audio.clink(); break; }
       }
     }
     // pièges bananes
