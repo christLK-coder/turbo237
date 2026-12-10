@@ -52,7 +52,7 @@
 
 ## 2. PLAN ORDONNÉ — ce que Fable 5 exécute, dans l'ordre
 
-### Phase A — Vraies textures & matériaux (look BBR) ⏳ PROCHAIN
+### Phase A — Vraies textures & matériaux (look BBR) 🟡 FAIT SUR LE CIRCUIT PILOTE — en attente de validation
 **Objectif** : passer des aplats/textures procédurales simples à un rendu « peint » riche et chaleureux.
 - Textures stylisées haute qualité pour **asphalte, terre/latérite, herbe, sable** (soit procédurales
   nettement améliorées, soit images CC0 embarquées — Poly Haven/ambientCG, licences à documenter).
@@ -60,6 +60,11 @@
   légère saturation chaude façon fin d'après-midi tropicale).
 - Appliquer d'abord sur le **circuit pilote**, comparer avant/après en rendu, valider.
 **Validation** : rendu navigateur ; le sol/route ne sont plus « plats », l'ensemble est chaud et lisible.
+**État (2026-12-10)** : textures peintes procédurales (asphalte, latérite, herbe, sable), lumière dorée de fin
+d'après-midi + tone mapping « Neutral », bacs à sable aux virages, terrain affiné (l'herbe ne déborde plus sur
+la piste), carrosseries légèrement brillantes. Captures avant/après : `docs/captures/phase-a/`
+(outil : `scripts/capture.js`). Les textures sont partagées par tous les circuits ; la lumière dorée et le
+sable ne concernent que Mvog-Ada → à généraliser **après validation**.
 
 ### Phase B — Circuit pilote « vitrine » complet
 **Objectif** : amener Mvog-Ada à un niveau fini de référence (le mètre-étalon des autres circuits).

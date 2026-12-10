@@ -24,9 +24,9 @@ export function detectQuality() {
   let tier = touch ? ((mem <= 3 || cores <= 4) ? 'low' : 'medium') : (cores <= 2 ? 'medium' : 'high');
   if (['low', 'medium', 'high'].includes(forced)) tier = forced;
   const Q = {
-    low:    { tier, dpr: 1,    shadow: 0,    density: 0.55, wind: false, aa: false, aniso: 2, clouds: 6,  tufts: 0, scatter: 520 },
-    medium: { tier, dpr: 1.5,  shadow: 1024, density: 0.8,  wind: true,  aa: false, aniso: 4, clouds: 10, tufts: 500, scatter: 1300 },
-    high:   { tier, dpr: 2,    shadow: 2048, density: 1,    wind: true,  aa: true,  aniso: 8, clouds: 14, tufts: 1400, scatter: 2600 }
+    low:    { tier, dpr: 1,    shadow: 0,    density: 0.55, wind: false, aa: false, aniso: 2, clouds: 6,  tufts: 0, scatter: 520, tex: 256, cell: 56 },
+    medium: { tier, dpr: 1.5,  shadow: 1024, density: 0.8,  wind: true,  aa: false, aniso: 4, clouds: 10, tufts: 500, scatter: 1300, tex: 512, cell: 40 },
+    high:   { tier, dpr: 2,    shadow: 2048, density: 1,    wind: true,  aa: true,  aniso: 8, clouds: 14, tufts: 1400, scatter: 2600, tex: 1024, cell: 30 }
   }[tier];
   Q.dpr = Math.min(devicePixelRatio || 1, Q.dpr);
   return Q;
@@ -194,56 +194,135 @@ export function canvasTex(w, h, draw, { repeat = false, aniso = 4, nearest = fal
   return t;
 }
 
-export function asphaltTex(aniso) {
-  return canvasTex(512, 512, (c, w, h) => {
+// ---------- Textures « peintes » (style arcade stylisé, jamais photo-réaliste) ----------
+// Principe : aplats francs + touches de pinceau larges (ellipses orientées, bords nets) + quelques
+// motifs dessinés (fissures, cailloux, brins). Aucun bruit pixel. Tout est raccordable (tuilable).
+// Les dessins sont exprimés dans un repère 512×512 ; `res` (256/512/1024) ne change que la finesse.
+function paintTex(res, aniso, draw) {
+  return canvasTex(res, res, c => {
+    const k = res / 512, W = 512;
+    c.scale(k, k); c.lineCap = 'round'; c.lineJoin = 'round';
+    // répète le tracé de l'autre côté quand il dépasse un bord → raccord parfait
+    const wrap = (x, y, rad, fn) => {
+      const xs = x < rad ? [0, W] : x > W - rad ? [0, -W] : [0], ys = y < rad ? [0, W] : y > W - rad ? [0, -W] : [0];
+      for (const ox of xs) for (const oy of ys) fn(x + ox, y + oy);
+    };
+    // touche de pinceau : ellipse orientée à bord net
+    const dab = (x, y, rx, ry, rot, style) => wrap(x, y, Math.max(rx, ry) + 2, (X, Y) => { c.fillStyle = style; c.beginPath(); c.ellipse(X, Y, rx, ry, rot, 0, 7); c.fill(); });
+    // lavis : grande tache douce (variation de ton)
+    const wash = (x, y, rad, rgb, a) => wrap(x, y, rad, (X, Y) => {
+      const g = c.createRadialGradient(X, Y, 0, X, Y, rad); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+      c.fillStyle = g; c.fillRect(X - rad, Y - rad, rad * 2, rad * 2);
+    });
+    // trait libre (liste de points), raccordé
+    const stroke = (pts, style, lw) => {
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+      const xs = [0], ys = [0]; if (x0 < lw) xs.push(W); if (x1 > W - lw) xs.push(-W); if (y0 < lw) ys.push(W); if (y1 > W - lw) ys.push(-W);
+      c.strokeStyle = style; c.lineWidth = lw;
+      for (const ox of xs) for (const oy of ys) { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0] + ox, p[1] + oy) : c.moveTo(p[0] + ox, p[1] + oy)); c.stroke(); }
+    };
+    draw({ c, W, dab, wash, stroke, wrap });
+  }, { repeat: true, aniso });
+}
+
+// asphalte : gris bleuté clair et calme (la route doit rester LISIBLE), longues touches dans le sens
+// de la marche, quelques rustines et fissures discrètes — le détail ne doit jamais concurrencer les marquages
+export function asphaltTex(aniso, res = 512) {
+  return paintTex(res, aniso, ({ c, W, dab, wash, stroke }) => {
     const r = rng(7);
-    c.fillStyle = '#5b5b62'; c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 26000; i++) {           // granulats
-      const v = 66 + r() * 70 | 0; c.fillStyle = `rgba(${v},${v},${v + 6},${0.2 + r() * 0.4})`;
-      c.fillRect(r() * w, r() * h, 1 + r() * 1.6, 1 + r() * 1.6);
+    c.fillStyle = '#7d7f95'; c.fillRect(0, 0, W, W);
+    for (let i = 0; i < 24; i++) wash(r() * W, r() * W, 70 + r() * 110, r() < 0.5 ? '150,148,172' : '98,100,126', 0.16 + r() * 0.13);
+    for (let i = 0; i < 170; i++) {             // coups de pinceau allongés (sens de roulement = vertical)
+      const l = r(), col = l < 0.4 ? '102,104,130' : l < 0.75 ? '140,140,162' : '160,158,178';
+      dab(r() * W, r() * W, 4 + r() * 10, 24 + r() * 60, (r() - 0.5) * 0.2, `rgba(${col},${0.11 + r() * 0.12})`);
     }
-    for (let i = 0; i < 700; i++) { c.fillStyle = `rgba(205,205,212,${0.12 + r() * 0.22})`; c.fillRect(r() * w, r() * h, 1.5, 1.5); }
-    for (let i = 0; i < 26; i++) {              // traînées d'usure dans le sens de la marche (raccord vertical parfait)
-      const x = r() * w; c.fillStyle = `rgba(${r() < 0.6 ? '20,20,24' : '150,150,155'},${0.04 + r() * 0.07})`; c.fillRect(x, 0, 3 + r() * 16, h);
+    for (let i = 0; i < 50; i++) dab(r() * W, r() * W, 5 + r() * 12, 4 + r() * 9, r() * 3, `rgba(${r() < 0.5 ? '100,102,128' : '150,148,170'},${0.08 + r() * 0.08})`);
+    for (let i = 0; i < 2; i++) {               // rustines de goudron : à peine plus sombres, liseré clair
+      const x = 60 + r() * (W - 120), y = 60 + r() * (W - 120), w = 30 + r() * 26, h = 22 + r() * 22, rot = (r() - 0.5) * 0.5;
+      dab(x + 1.5, y + 2, w / 2 + 2, h / 2 + 2, rot, 'rgba(170,168,186,0.3)'); dab(x, y, w / 2, h / 2, rot, 'rgba(96,98,124,0.6)');
     }
-    c.lineCap = 'round';
-    for (let i = 0; i < 2; i++) {               // fissures
-      let x = 40 + r() * (w - 80), y = 40 + r() * (h - 80);
-      c.strokeStyle = 'rgba(18,18,20,.3)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y);
-      for (let k = 0; k < 7; k++) { x += (r() - 0.5) * 36; y += (r() - 0.3) * 30; c.lineTo(clamp(x, 6, w - 6), clamp(y, 6, h - 6)); }
-      c.stroke();
+    for (let i = 0; i < 3; i++) {               // fissures fines : trait doux + liseré clair décalé
+      let x = r() * W, y = r() * W; const pts = [[x, y]];
+      for (let k = 0; k < 4 + r() * 3; k++) { x += (r() - 0.5) * 30; y += 10 + r() * 18; pts.push([x, y]); }
+      stroke(pts.map(q => [q[0] + 1.2, q[1] + 0.8]), 'rgba(176,174,192,0.35)', 1.4); stroke(pts, 'rgba(84,86,110,0.5)', 1.5);
     }
-  }, { repeat: true, aniso });
+    for (let i = 0; i < 40; i++) {              // gravillons minuscules, clairsemés
+      const x = r() * W, y = r() * W, q = 0.9 + r() * 1.1;
+      dab(x + 0.7, y + 0.8, q, q * 0.8, 0, 'rgba(84,86,110,0.4)'); dab(x, y, q, q * 0.8, 0, 'rgba(184,182,196,0.6)');
+    }
+  });
 }
 
-export function grassTex(aniso) {
-  return canvasTex(256, 256, (c, w, h) => {
+// herbe : aplats de verts francs, touffes de brins en éventail, petites fleurs
+export function grassTex(aniso, res = 512) {
+  return paintTex(res, aniso, ({ c, W, dab, wash, wrap }) => {
     const r = rng(21);
-    c.fillStyle = '#c9d3b4'; c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 260; i++) {
-      const x = r() * w, y = r() * h, rad = 6 + r() * 22, a = 0.05 + r() * 0.09;
-      c.fillStyle = r() < 0.5 ? `rgba(255,255,220,${a})` : `rgba(40,70,20,${a})`;
-      for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { c.beginPath(); c.arc(x + ox, y + oy, rad, 0, 7); c.fill(); }
+    c.fillStyle = '#58a63c'; c.fillRect(0, 0, W, W);
+    for (let i = 0; i < 22; i++) wash(r() * W, r() * W, 60 + r() * 100, r() < 0.5 ? '120,190,70' : '48,140,62', 0.2 + r() * 0.16);
+    for (let i = 0; i < 130; i++) {             // grandes touches (herbe couchée)
+      const l = r(), col = l < 0.35 ? '62,150,58' : l < 0.7 ? '110,184,66' : '150,204,80';
+      dab(r() * W, r() * W, 12 + r() * 28, 6 + r() * 12, -0.5 + (r() - 0.5) * 0.7, `rgba(${col},${0.2 + r() * 0.2})`);
     }
-    for (let i = 0; i < 2600; i++) {            // brins
-      const x = r() * w, y = r() * h, l = 2 + r() * 4;
-      c.strokeStyle = r() < 0.5 ? `rgba(60,95,30,${0.25 + r() * 0.3})` : `rgba(245,255,200,${0.2 + r() * 0.3})`;
-      c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (r() - 0.5) * 2, y - l); c.stroke();
+    const blade = (x, y, ang, len, w, style) => wrap(x, y, len + 4, (X, Y) => {    // brin effilé courbe
+      const dx = Math.sin(ang), dy = -Math.cos(ang), px = -dy, py = dx;
+      c.fillStyle = style; c.beginPath(); c.moveTo(X - px * w, Y - py * w);
+      c.quadraticCurveTo(X + dx * len * 0.5 - px * w * 0.6, Y + dy * len * 0.5 - py * w * 0.6, X + dx * len + px * w * 1.4, Y + dy * len + py * w * 1.4);
+      c.quadraticCurveTo(X + dx * len * 0.5 + px * w * 1.2, Y + dy * len * 0.5 + py * w * 1.2, X + px * w, Y + py * w); c.fill();
+    });
+    for (let i = 0; i < 170; i++) {             // touffes : ombre au pied, brins sombres puis clairs
+      const x = r() * W, y = r() * W, n = 3 + (r() * 3 | 0), s = 0.8 + r() * 0.8;
+      dab(x + 1, y + 2, 9 * s, 4 * s, 0, 'rgba(38,112,52,0.4)');
+      for (let k = 0; k < n; k++) { const a = (k - (n - 1) / 2) * 0.42 + (r() - 0.5) * 0.25; blade(x + (k - n / 2) * 2.2, y, a, (11 + r() * 9) * s, 1.9 * s, k % 2 ? '#3f9a44' : '#2f8a48'); }
+      for (let k = 0; k < n - 1; k++) { const a = (k - (n - 2) / 2) * 0.5 + (r() - 0.5) * 0.3; blade(x + (k - n / 2) * 2.4 + 1, y - 1, a, (8 + r() * 8) * s, 1.5 * s, r() < 0.5 ? '#a8dc58' : '#c6e86a'); }
     }
-  }, { repeat: true, aniso });
+    for (let i = 0; i < 26; i++) {              // fleurs : pastille claire à cœur jaune
+      const x = r() * W, y = r() * W, col = r() < 0.6 ? '#fff6dc' : '#ffe14d';
+      dab(x + 0.8, y + 1.2, 3, 2.6, 0, 'rgba(38,112,52,0.45)'); dab(x, y, 2.8, 2.8, 0, col); dab(x, y, 1.1, 1.1, 0, '#ffb703');
+    }
+  });
 }
 
-// terre battue / latérite : texture claire, teintée ensuite par la couleur des sommets
-export function dirtTex(aniso) {
-  return canvasTex(256, 256, (c, w, h) => {
+// terre battue / latérite : texture claire (teintée ensuite par la couleur des sommets),
+// touches chaudes/violacées, ornières dans le sens de la piste, cailloux dessinés
+export function dirtTex(aniso, res = 512) {
+  return paintTex(res, aniso, ({ c, W, dab, wash, stroke }) => {
     const r = rng(33);
-    c.fillStyle = '#d9d2cc'; c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 200; i++) {
-      const x = r() * w, y = r() * h, rad = 5 + r() * 20, a = 0.05 + r() * 0.08;
-      c.fillStyle = r() < 0.5 ? `rgba(255,250,240,${a})` : `rgba(90,60,40,${a})`;
-      for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { c.beginPath(); c.arc(x + ox, y + oy, rad, 0, 7); c.fill(); }
+    c.fillStyle = '#dccfc4'; c.fillRect(0, 0, W, W);
+    for (let i = 0; i < 22; i++) wash(r() * W, r() * W, 60 + r() * 110, r() < 0.5 ? '255,238,206' : '176,140,150', 0.2 + r() * 0.16);
+    for (let i = 0; i < 150; i++) {
+      const l = r(), col = l < 0.35 ? '184,150,150' : l < 0.7 ? '246,226,196' : '255,246,224';
+      dab(r() * W, r() * W, 8 + r() * 22, 5 + r() * 11, (r() - 0.5) * 0.9 + 1.57, `rgba(${col},${0.16 + r() * 0.18})`);
     }
-    for (let i = 0; i < 5000; i++) { const v = r() < 0.5 ? 255 : 70; c.fillStyle = `rgba(${v},${v * 0.9 | 0},${v * 0.8 | 0},${0.1 + r() * 0.25})`; c.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
-    for (let i = 0; i < 16; i++) { c.fillStyle = `rgba(60,40,30,${0.03 + r() * 0.05})`; c.fillRect(r() * w, 0, 4 + r() * 10, h); } // ornières
-  }, { repeat: true, aniso });
+    for (let i = 0; i < 7; i++) {               // ornières : rubans sinueux sombres + lèvre claire (raccord vertical)
+      const x0 = r() * W, amp = 5 + r() * 9, ph = r() * 7, pts = [];
+      for (let y = -8; y <= W + 8; y += 16) pts.push([x0 + Math.sin(y / W * Math.PI * 2 + ph) * amp, y]);
+      const lw = 5 + r() * 6;
+      stroke(pts.map(p => [p[0] + lw * 0.6, p[1]]), 'rgba(255,244,222,0.28)', lw * 0.6); stroke(pts, 'rgba(150,112,118,0.3)', lw);
+    }
+    for (let i = 0; i < 60; i++) {              // cailloux : ombre portée, corps, éclat
+      const x = r() * W, y = r() * W, s = 2.4 + r() * 5, rot = r() * 3;
+      dab(x + s * 0.35, y + s * 0.45, s * 1.05, s * 0.8, rot, 'rgba(120,84,96,0.55)');
+      dab(x, y, s, s * 0.76, rot, r() < 0.5 ? '#efe2d4' : '#d6c2bc'); dab(x - s * 0.25, y - s * 0.22, s * 0.45, s * 0.3, rot, 'rgba(255,255,250,0.85)');
+    }
+    for (let i = 0; i < 12; i++) {              // craquelures courtes
+      let x = r() * W, y = r() * W; const pts = [[x, y]]; for (let k = 0; k < 3; k++) { x += (r() - 0.5) * 30; y += (r() - 0.5) * 30; pts.push([x, y]); }
+      stroke(pts, 'rgba(140,100,106,0.4)', 1.6);
+    }
+  });
+}
+
+// sable (bacs de dégagement, plages) : crème dorée, rides de vent dessinées, coquillages/cailloux rares
+export function sandTex(aniso, res = 512) {
+  return paintTex(res, aniso, ({ c, W, dab, wash, stroke }) => {
+    const r = rng(57);
+    c.fillStyle = '#efd28f'; c.fillRect(0, 0, W, W);
+    for (let i = 0; i < 20; i++) wash(r() * W, r() * W, 70 + r() * 100, r() < 0.5 ? '255,236,170' : '222,176,110', 0.22 + r() * 0.16);
+    for (let i = 0; i < 110; i++) dab(r() * W, r() * W, 14 + r() * 30, 5 + r() * 9, 0.25 + (r() - 0.5) * 0.3, `rgba(${r() < 0.5 ? '255,240,186' : '226,186,120'},${0.16 + r() * 0.16})`);
+    for (let i = 0; i < 16; i++) {              // rides de vent : ondulations horizontales (raccord horizontal)
+      const y0 = (i + r() * 0.6) * W / 16, amp = 3 + r() * 5, ph = r() * 7, pts = [];
+      for (let x = -8; x <= W + 8; x += 16) pts.push([x, y0 + Math.sin(x / W * Math.PI * 4 + ph) * amp]);
+      stroke(pts.map(p => [p[0], p[1] + 3]), 'rgba(255,246,206,0.5)', 2.6); stroke(pts, 'rgba(198,150,92,0.42)', 2.6);
+    }
+    for (let i = 0; i < 18; i++) { const x = r() * W, y = r() * W, s = 2 + r() * 3; dab(x + 1, y + 1.4, s, s * 0.8, 0, 'rgba(170,120,80,0.5)'); dab(x, y, s, s * 0.75, r() * 3, r() < 0.5 ? '#fff4dc' : '#d9b48a'); }
+  });
 }

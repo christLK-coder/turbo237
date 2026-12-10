@@ -49,7 +49,8 @@ function wheel(r, w, x, z, dark) {
 }
 
 // ================= MODÈLES KENNEY (CC0) =================
-const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+// carrosserie légèrement brillante (reflet du soleil) : contraste voulu avec le décor mat
+const vcMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x4a4436, shininess: 48 });
 const TINT = { taxi: false, v8: true, gt: true, pickup: true, monster: true };   // le taxi garde son jaune iconique
 const TPL = {};
 let tplReady = false, readyCbs = [];

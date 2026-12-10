@@ -322,7 +322,7 @@ class Race {
       Race.renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: Q.aa, powerPreference: 'high-performance' });
       Race.renderer.setPixelRatio(Q.dpr);
       Race.renderer.shadowMap.enabled = !!Q.shadow; Race.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      Race.renderer.toneMapping = THREE.ACESFilmicToneMapping; Race.renderer.toneMappingExposure = 1.0;
+      Race.renderer.toneMapping = THREE.NeutralToneMapping;   // garde les couleurs franches (ACES les délavait) ; exposition réglée par le thème
     }
     this.renderer = Race.renderer;
     const sc = this.scene = new THREE.Scene();

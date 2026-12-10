@@ -2,7 +2,7 @@
 // Aucune physique ici : tout le décor solide est posé AU-DELÀ de la barrière invisible existante
 // (demi-largeur + 100), que l'on matérialise par de vraies barrières.
 import * as THREE from '../vendor/three.module.js';
-import { Kit, Decals, instances, instMatrix, rng, noise2, clamp, lerp, canvasTex, asphaltTex, grassTex, dirtTex } from './kit.js';
+import { Kit, Decals, instances, instMatrix, rng, noise2, clamp, lerp, canvasTex, asphaltTex, grassTex, dirtTex, sandTex } from './kit.js';
 import * as PR from './props.js';
 
 const FENCE = 100;                 // doit rester égal à la constante physique de game.js
@@ -14,13 +14,15 @@ const TAU = Math.PI * 2;
 const THEMES = {
   0: { // Mvog-Ada Speedway — quartier populaire de Yaoundé, fin d'après-midi dorée
     zones: [[0.055, 'stade'], [0.21, 'quartier'], [0.335, 'carrefour'], [0.47, 'marche'], [0.64, 'vert'], [0.79, 'residentiel'], [0.945, 'quartier'], [1.01, 'stade']],
-    sky: { top: 0x2a78d2, mid: 0x86c5f2, hor: 0xf6e3c0 }, sunCol: 0xfff1d6, sunInt: 3.1, sunDir: [0.52, 0.66, 0.36],
-    hemi: [0xcfe6ff, 0x9a7350, 1.55], grass: [0x4e9a3c, 0x6bb048, 0x8fbf4f], laterite: 0xc0562a, earth: 0xb08a66
+    // soleil bas et doré, ombres longues bleutées (lumière du ciel), horizon pêche, brume chaude
+    sky: { top: 0x1f6fd8, mid: 0x7cc6f4, hor: 0xffe3b4 }, sunCol: 0xffdca8, sunInt: 3.2, sunDir: [0.58, 0.5, 0.42],
+    hemi: [0xbfd9ff, 0xc99560, 1.5], fog: [520, 4300], exposure: 1.0, cloud: 0xa9a29c, sand: true,
+    laterite: 0xd4592a, earth: 0xc79a6c
   },
   def: {
     zones: [[0.05, 'stade'], [0.95, 'vert'], [1.01, 'stade']],
-    sky: { top: 0x2a78d2, mid: 0x86c5f2, hor: 0xeef0e0 }, sunCol: 0xfff6e0, sunInt: 3.0, sunDir: [0.45, 0.75, 0.3],
-    hemi: [0xd5ebff, 0x8f7a55, 1.55], grass: [0x4e9a3c, 0x6bb048, 0x8fbf4f], laterite: 0xc0562a, earth: 0xb08a66
+    sky: { top: 0x2a78d2, mid: 0x86c5f2, hor: 0xeef0e0 }, sunCol: 0xfff6e0, sunInt: 2.5, sunDir: [0.45, 0.75, 0.3],
+    hemi: [0xd5ebff, 0x8f7a55, 1.2], fog: [380, 4300], exposure: 1.0, cloud: 0x9fb0c2, laterite: 0xc0562a, earth: 0xb08a66
   }
 };
 const URBAN = { stade: 1, quartier: 1, carrefour: 1, marche: 1, residentiel: 0.8, vert: 0 };
@@ -46,7 +48,7 @@ function atlas(aniso) {
     // bannière du portique
     { const [x, y, w, h] = reg('banner', 0, 0, 1024, 128);
       c.fillStyle = '#0c0c0e'; c.fillRect(x, y, w, h);
-      c.fillStyle = '#007a3d'; c.fillRect(x, y + h - 10, w / 3, 10); c.fillStyle = '#ce1126'; c.fillRect(x + w / 3, y + h - 10, w / 3, 10); c.fillStyle = '#fcd116'; c.fillRect(x + 2 * w / 3, y + h - 10, w / 3, 10);
+      c.fillStyle = '#ffb703'; c.fillRect(x, y + h - 10, w, 10);
       checker(x, y, 128, 118, 4); checker(x + w - 118, y, 128, 118, 4);
       c.fillStyle = '#c1121f'; fit('TURBO 237', x + w / 2 + 4, y + 62, 700, 104); c.fillStyle = '#ffb703'; fit('TURBO 237', x + w / 2, y + 58, 700, 104); }
     // panneaux publicitaires (marques fictives)
@@ -109,7 +111,8 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   const sunDir = new THREE.Vector3(...TH.sunDir).normalize();
   const hor = new THREE.Color(TH.sky.hor);
   scene.background = hor.clone();
-  scene.fog = new THREE.Fog(hor.clone(), 380, 4300);
+  scene.fog = new THREE.Fog(hor.clone(), TH.fog[0], TH.fog[1]);
+  renderer.toneMappingExposure = TH.exposure;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(4600, 24, 12), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new THREE.Color(TH.sky.top) }, mid: { value: new THREE.Color(TH.sky.mid) }, hor: { value: hor }, sunCol: { value: new THREE.Color(TH.sunCol) }, sunDir: { value: sunDir } },
@@ -117,7 +120,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     fragmentShader: `uniform vec3 top, mid, hor, sunCol, sunDir; varying vec3 vDir;
       void main(){ vec3 d = normalize(vDir); float h = max(d.y, 0.0);
         vec3 c = mix(hor, mid, smoothstep(0.0, 0.2, h)); c = mix(c, top, smoothstep(0.12, 0.7, h));
-        float s = max(dot(d, sunDir), 0.0); c += sunCol * (pow(s, 420.0) * 3.0 + pow(s, 10.0) * 0.2);
+        float s = max(dot(d, sunDir), 0.0); c += sunCol * (pow(s, 420.0) * 3.0 + pow(s, 24.0) * 0.28 + pow(s, 5.0) * 0.12);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -153,18 +156,35 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   { let run = null; for (let i = 0; i < N; i++) { const on = Math.abs(curv[i]) > 0.0018; if (on && !run) run = { s: i, sg: Math.sign(curv[i]) }; if (!on && run) { run.e = i; runs.push(run); run = null; } } if (run) { run.e = N - 1; runs.push(run); } }
 
   // ---------- Terrain ----------
+  // grille à pas variable : fine autour du circuit (suit le relief sans déborder sur la route), large au loin
   {
-    const gw = ext + 9000, g = new THREE.PlaneGeometry(gw, gw, 72, 72); g.rotateX(-Math.PI / 2); g.translate(cx, 0, cz);
-    const p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color(), c1 = new THREE.Color(TH.grass[0]), c2 = new THREE.Color(TH.grass[1]), c3 = new THREE.Color(TH.grass[2]);
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i), n1 = noise2(x / 420, z / 420), n2 = noise2(x / 150 + 9, z / 150 + 4);
-      p.setY(i, groundH(x, z));                                  // le terrain suit le relief de la piste
-      c.copy(c1).lerp(c2, n1).lerp(c3, clamp(n2 * 1.4 - 0.55, 0, 1) * 0.7); c.toArray(col, i * 3);
+    const M = 640, far = ext / 2 + 4500, cell = Q.cell || 40;
+    const axis = (lo, hi, c) => {
+      const a = []; for (const d of [far, 2600, 1500]) a.push(c - d); a.push(lo - M - 240);
+      const n = Math.ceil((hi - lo + 2 * M) / cell); for (let i = 0; i <= n; i++) a.push(lo - M + (hi - lo + 2 * M) * i / n);
+      a.push(hi + M + 240); for (const d of [1500, 2600, far]) a.push(c + d);
+      return a;
+    };
+    const xs = axis(B.minX, B.maxX, cx), zs = axis(B.minY, B.maxY, cz), nx = xs.length, nz = zs.length;
+    const pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), idx = [];
+    // la texture porte la couleur ; les sommets ne font que la nuancer (frais / neutre / doré)
+    const c = new THREE.Color(), cA = new THREE.Color(0.8, 0.93, 0.9), cB = new THREE.Color(1.04, 1.04, 1.0), cC = new THREE.Color(1.22, 1.14, 0.74);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const x = xs[i], z = zs[j], k = j * nx + i;
+      let y = 0;
+      if (x > B.minX - M && x < B.maxX + M && z > B.minY - M && z < B.maxY + M) {
+        const nr = T.nearest(x, z);
+        y = Hh[nr.i] * clamp(1 - (nr.d - (half + 160)) / 320, 0, 1) - 0.9 * clamp(1 - (nr.d - half) / 40, 0, 1);   // léger retrait sous la route
+      }
+      pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; uv[k * 2] = x / 130; uv[k * 2 + 1] = z / 130;
+      const n1 = noise2(x / 300, z / 300), n2 = noise2(x / 110 + 9, z / 110 + 4);
+      c.copy(cA).lerp(cB, clamp(n1 * 1.5 - 0.1, 0, 1)).lerp(cC, clamp(n2 * 2.2 - 1.15, 0, 1) * 0.85); c.toArray(col, k * 3);
     }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.computeVertexNormals();
-    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * gw / 190, uv.getY(i) * gw / 190);
-    const ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: grassTex(aniso), vertexColors: true }));
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + nx; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals();
+    const ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: grassTex(aniso, Q.tex), vertexColors: true }));
     ground.receiveShadow = true; scene.add(ground);
   }
 
@@ -187,19 +207,31 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   // accotements : latérite rouge en campagne, terre battue claire en ville, fondu irrégulier vers l'herbe
   {
     const lat = new THREE.Color(TH.laterite), ear = new THREE.Color(TH.earth), c = new THREE.Color();
-    const mat = layer(new THREE.MeshLambertMaterial({ map: dirtTex(aniso), vertexColors: true, transparent: true, depthWrite: false }), 1);
+    const mat = layer(new THREE.MeshLambertMaterial({ map: dirtTex(aniso, Q.tex), vertexColors: true, transparent: true, depthWrite: false }), 1);
     for (const s of [-1, 1]) ribbon(5, (i, kc) => {
       const k = s > 0 ? kc : 4 - kc, u = urban[i], wide = lerp(56, 150, u) * (0.5 + noise2(i * 0.045, s * 5.3) * 0.95) + (noise2(i * 0.21, s * 7) - 0.5) * 22;
       const l = [half - 3, half + 26, half + wide * 0.62, half + wide * 0.86, half + wide][k];
       const n = noise2(i * 0.08 + k, s * 3.1);
-      c.copy(lat).lerp(ear, clamp(u * 0.85 + (k > 1 ? 0.1 : 0), 0, 1)).multiplyScalar(0.86 + n * 0.28);
+      c.copy(lat).lerp(ear, clamp(u * 0.85 + (k > 1 ? 0.1 : 0), 0, 1)).multiplyScalar(1.0 + n * 0.3);
       return [s * l, c.r, c.g, c.b, [1, 1, 0.95, 0.6, 0][k]];
-    }, mat, 150, 0.05).renderOrder = 1;
+    }, mat, 120, 0.05).renderOrder = 1;
+  }
+
+  // bacs à sable : dégagements à l'extérieur des virages (purement visuel, aucune physique)
+  if (TH.sand) {
+    const mask = blur(Float32Array.from({ length: N }, (_, i) => corner[i] > 0.35 ? 1 : 0), 5);
+    const mat = layer(new THREE.MeshLambertMaterial({ map: sandTex(aniso, Q.tex), vertexColors: true, transparent: true, depthWrite: false }), 1.5);
+    for (const s of [-1, 1]) ribbon(5, (i, kc) => {
+      const k = s > 0 ? kc : 4 - kc, on = Math.sign(curv[i]) === -s ? clamp(mask[i] * 1.6 - 0.3, 0, 1) : 0;
+      const l = [half + 5, half + 13, half + 52, half + 88 + (noise2(i * 0.11, s * 3) - 0.5) * 10, half + 100][k];
+      const v = 0.94 + noise2(i * 0.07 + k * 0.7, s * 9.1) * 0.14;
+      return [s * l, v, v, v * 0.98, [0, 1, 1, 1, 0][k] * on];
+    }, mat, 96, 0.07).renderOrder = 1.5;
   }
 
   // asphalte : texture + teinte par sommet (gomme sur la trajectoire, poussière sur les bords)
   {
-    const mat = layer(new THREE.MeshLambertMaterial({ map: asphaltTex(aniso), vertexColors: true }), 2);
+    const mat = layer(new THREE.MeshLambertMaterial({ map: asphaltTex(aniso, Q.tex), vertexColors: true }), 2);
     const C = 9;
     ribbon(C, (i, k) => {
       const u = k / (C - 1) * 2 - 1, sg = Math.sign(curv[i]) || 1;
@@ -213,7 +245,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
 
   // marquages, vibreurs, ligne de départ, grille : un seul maillage
   {
-    const k = new Kit(0), Y = 0.16, WHITE = 0xe9e6dc, RED = 0xd62828;
+    const k = new Kit(0), Y = 0.16, WHITE = 0xf4f1e6, RED = 0xe02a2a;
     const seg = (f0, f1, l0, l1, col, y0 = Y, y1 = Y) => k.quad(P(f0, l0, y0), P(f0, l1, y1), P(f1, l1, y1), P(f1, l0, y0), col);
     for (let i = 0; i < N; i++) {
       for (const s of [-1, 1]) {
@@ -295,7 +327,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
 
   // --- barrières : matérialisent la limite physique existante ---
   {
-    const off = half + BARRIER, FLAG = [0x1e8a4c, 0xd62828, 0xf7c600];
+    const off = half + BARRIER, FLAG = [0x1b1b1e, 0xffb703, 0xf4f2ec];
     for (const s of [-1, 1]) for (let i = 0; i < N; i += 2) {
       const a = P(i, s * off), b = P(i + 2, s * off), mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, len = Math.hypot(b[0] - a[0], b[2] - a[2]);
       if (len < 5 || T.nearest(mx, mz).d < off - 5) continue;
@@ -360,7 +392,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
       case 'stall': return { key, gap: 26 + R() * 8, color: pick([0xffffff, 0x4a90d9, 0xe6b422, 0x5fb36a, 0xe07a5f]), jit: 0.3 };
       case 'parasol': return { key, gap: 24 + R() * 14, color: pick([0xe63946, 0xffb703, 0x1d8cf8, 0x2ec4b6, 0xffffff, 0xf15bb5]), ang: 'rand' };
       case 'wall': return { key, ang: 'along', gap: R() < 0.12 ? 44 : 19.4, color: pick([0xe9dcc4, 0xe9dcc4, 0xd9c7a8, 0xcfd8dc]), r: 4 };
-      case 'flag': return { key, gap: 46, color: [0x1e8a4c, 0xd62828, 0xf7c600][flagN++ % 3], ang: 'along' };
+      case 'flag': return { key, gap: 46, color: [0xffb703, 0x1b1b1e][flagN++ % 2], ang: 'along' };
       default: return { key, gap: 60 + R() * 60 };
     }
   };
@@ -414,7 +446,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   }
   const cloudGroup = new THREE.Group(); cloudGroup.position.set(cx, 0, cz); scene.add(cloudGroup);
   {
-    const mCloud = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, emissive: 0x9fb0c2 });
+    const mCloud = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, emissive: TH.cloud });
     const items = [[], [], []];
     for (let k = 0; k < Q.clouds; k++) { const a = R() * TAU, rad = 2300 + R() * 1700, s = 300 + R() * 340; items[k % 3].push({ x: Math.cos(a) * rad, y: 700 + R() * 550, z: Math.sin(a) * rad, ry: R() * TAU, s, sy: 0.5 }); }
     items.forEach((l, v) => { if (l.length) { const im = instances(getModel('cloud', v).fixed, mCloud, l, { cast: false, receive: false }); im.frustumCulled = false; cloudGroup.add(im); } });
