@@ -353,8 +353,8 @@ class Race {
     this.objects = T.objects.map((o, k) => {
       const spec = OBJ[o.type];
       const mesh = new THREE.Mesh(objGeo[o.type], objMat); mesh.castShadow = true;
-      mesh.position.set(o.x, 0, o.y); sc.add(mesh);
-      return { k, type: o.type, x: o.x, y: o.y, vx: 0, vy: 0, mesh, cool: 0, spin: 0, ...spec };
+      mesh.position.set(o.x, o.h || 0, o.y); sc.add(mesh);
+      return { k, type: o.type, x: o.x, y: o.y, h: o.h || 0, vx: 0, vy: 0, mesh, cool: 0, spin: 0, ...spec };
     });
 
     // particules
@@ -387,7 +387,7 @@ class Race {
       const grp = new THREE.Group();
       const m1 = new THREE.Mesh(giftGeo, giftMat); m1.castShadow = true; grp.add(m1);
       grp.add(new THREE.Mesh(ribGeo1, ribMat)); grp.add(new THREE.Mesh(ribGeo2, ribMat));
-      grp.position.set(b.x, 9, b.y); grp.rotation.y = k * 0.7;
+      grp.position.set(b.x, (b.h || 0) + 9, b.y); grp.rotation.y = k * 0.7;
       sc.add(grp);
       return { k, x: b.x, y: b.y, mesh: grp, active: true };
     });
@@ -418,7 +418,7 @@ class Race {
       const s = (T.w / 2 + 14) / 92;                  // piliers juste en dehors de la piste
       g.scale.setScalar(s);
       const p = T.pts[0], d = T.dir[0];
-      g.position.set(p[0], 0, p[1]);
+      g.position.set(p[0], this.heightAt(0), p[1]);
       g.rotation.y = Math.atan2(d[0], d[1]) + Math.PI; // largeur en travers, texte face aux voitures
       g.traverse(o => { if (o.isMesh) o.castShadow = true; });
       sc.add(g);
@@ -433,7 +433,7 @@ class Race {
       for (const [i, s] of spots) {
         const g = tpl.clone(true);
         const p = T.pts[i], d = T.dir[i], nx = -d[1], ny = d[0];
-        g.position.set(p[0] + nx * s * L, 0, p[1] + ny * s * L);
+        g.position.set(p[0] + nx * s * L, this.heightAt(i), p[1] + ny * s * L);
         g.rotation.y = Math.atan2(s * d[1], -s * d[0]);      // face à la piste
         g.traverse(o => { if (o.isMesh) o.castShadow = true; });
         sc.add(g);
@@ -468,12 +468,18 @@ class Race {
       pool.sort((a, b) => ((a.x - me.x) ** 2 + (a.y - me.y) ** 2) - ((b.x - me.x) ** 2 + (b.y - me.y) ** 2));
       tgt = pool[0]; this.targetId = tgt.id;
     }
-    this.reticle.visible = true; this.reticle.position.set(tgt.x, 32, tgt.y);
+    this.reticle.visible = true; this.reticle.position.set(tgt.x, (tgt.mesh ? tgt.mesh.position.y : 0) + 30, tgt.y);
     this.setTargetChip(tgt.name);
   }
   setTargetChip(name) {
     const el = $('targetChip'); if (!el) return;
     if (name) { el.innerHTML = `🎯 ${esc(name)}`; el.style.opacity = 1; } else el.style.opacity = 0;
+  }
+  // hauteur de la piste à un index donné (relief)
+  heightAt(idx) {
+    const H = this.track.height; if (!H) return 0;
+    const N = this.track.N, i = ((Math.round(idx) % N) + N) % N;
+    return H[i];
   }
 
   makeSpeedLines() {
@@ -620,7 +626,7 @@ class Race {
   }
   onTrap(m) {
     const mesh = this.makeBananaMesh();
-    mesh.position.set(m.x, 0, m.y);
+    mesh.position.set(m.x, this.heightAt(this.track.nearest(m.x, m.y).i), m.y);
     this.scene.add(mesh);
     this.trapsCl.set(m.id, { id: m.id, x: m.x, y: m.y, mesh, grace: m.from === myId ? 1.2 : 0 });
   }
@@ -676,7 +682,7 @@ class Race {
       sh.a = angLerp(sh.a, desired, Math.min(1, 2.0 * dt));
       sh.x += Math.cos(sh.a) * 700 * dt; sh.y += Math.sin(sh.a) * 700 * dt;
       sh.life -= dt;
-      sh.mesh.position.set(sh.x, 6, sh.y); sh.mesh.rotation.y = -sh.a; sh.mesh.rotation.z -= 14 * dt;
+      sh.mesh.position.set(sh.x, this.heightAt(sh.idx) + 6, sh.y); sh.mesh.rotation.y = -sh.a; sh.mesh.rotation.z -= 14 * dt;
       if (Math.random() < 0.6) this.emit('flame', sh.x, sh.y, 1, 15, 4);
       if (sh.life <= 0 || nr.d > T.w / 2 + FENCE) { this.explodeShot(sh, sh.life <= 0); continue; }
       if (me && !me.fin && sh.from !== myId && Math.hypot(me.x - sh.x, me.y - sh.y) < me.st.r + 9) {
@@ -917,7 +923,7 @@ class Race {
       ob.x += ob.vx * dt; ob.y += ob.vy * dt;
       const f = Math.max(0, 1 - 2.2 * dt); ob.vx *= f; ob.vy *= f;
       const sp = Math.hypot(ob.vx, ob.vy);
-      ob.mesh.position.set(ob.x, 0, ob.y);
+      ob.mesh.position.set(ob.x, ob.h, ob.y);
       if (sp > 5) { ob.mesh.rotation.z = lerp(ob.mesh.rotation.z, clamp(ob.vx / 300, -1.2, 1.2), 0.1); ob.mesh.rotation.x = lerp(ob.mesh.rotation.x, clamp(-ob.vy / 300, -1.2, 1.2), 0.1); ob.mesh.rotation.y += ob.spin * dt; }
       else { ob.mesh.rotation.z *= 0.9; ob.mesh.rotation.x *= 0.9; }
     }
@@ -977,10 +983,14 @@ class Race {
       b.mesh.position.y = 10 + Math.sin(now * 0.003 + b.k) * 2.2;
     }
     // meshes
+    const Ntrk = this.track.N;
     for (const c of this.cars.values()) {
       const m = c.mesh;
-      m.position.set(c.x, 0, c.y);
-      if (c.joltT > 0) { c.joltT -= frame; m.position.y = Math.abs(Math.sin(c.joltT * 28)) * c.joltT * 4; }
+      const cIdx = c.id === myId ? (this.me ? this.me.idx : 0) : (((Math.round(c.prog) % Ntrk) + Ntrk) % Ntrk);
+      c.dispY = lerp(c.dispY || 0, this.heightAt(cIdx), 1 - Math.exp(-10 * frame));
+      let yy = c.dispY;
+      if (c.joltT > 0) { c.joltT -= frame; yy += Math.abs(Math.sin(c.joltT * 28)) * c.joltT * 4; }
+      m.position.set(c.x, yy, c.y);
       const fx = Math.cos(c.a), fy = Math.sin(c.a);
       const vl = c.vx * -fy + c.vy * fx, vf = c.vx * fx + c.vy * fy;
       c.roll = lerp(c.roll, clamp(-vl * 0.0012, -0.18, 0.18), 0.15);
@@ -990,7 +1000,7 @@ class Race {
         w.userData.spin.rotation.z -= vf * frame / w.userData.r;
         if (w.userData.front) w.rotation.y = -steer * 0.45;
       }
-      if (c.label) c.label.position.set(c.x, 34, c.y);
+      if (c.label) c.label.position.set(c.x, (c.dispY || 0) + 34, c.y);
     }
     if (me) {
       // caméra poursuite : recul et FOV liés à la vitesse, regard dans le virage, inclinaison, vibrations
@@ -998,13 +1008,14 @@ class Race {
       const sp = Math.hypot(me.vx, me.vy);
       const spF = clamp(sp / 430, 0, 1.5);
       const boost = me.turboT > 0;
-      const dist = 52 + sp * 0.05, h = 23 + sp * 0.016 - (boost ? 4 : 0);
+      const mh = this.heightAt(me.idx);
+      const dist = 52 + sp * 0.05, h = 23 + sp * 0.016 - (boost ? 4 : 0) + mh;
       const tx = me.x - fx * dist, tz = me.y - fy * dist;
       const k = 1 - Math.exp(-7 * frame);
       this.camPos.x = lerp(this.camPos.x, tx, k); this.camPos.y = lerp(this.camPos.y, h, k); this.camPos.z = lerp(this.camPos.z, tz, k);
       const lookAside = (me.steerVis || 0) * clamp(sp / 300, 0, 1) * (me.drifting ? 12 : 6);
       this.camLook.x = lerp(this.camLook.x, me.x + fx * 34 - fy * lookAside, k * 1.5);
-      this.camLook.y = 6;
+      this.camLook.y = lerp(this.camLook.y, mh + 6, k * 1.5);
       this.camLook.z = lerp(this.camLook.z, me.y + fy * 34 + fx * lookAside, k * 1.5);
       if (this.shake > 0) { this.shake -= frame; const s = this.shake * 5; this.camPos.x += (Math.random() - .5) * s; this.camPos.y += (Math.random() - .5) * s * 0.7; }
       this.camera.position.copy(this.camPos);

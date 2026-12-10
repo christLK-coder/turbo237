@@ -134,10 +134,14 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   scene.add(sun, sun.target);
 
   // ---------- Outils de piste ----------
+  // relief : hauteur de piste (partagée par toute la géométrie générée via P)
+  const Hh = T.height || new Float32Array(N);
   const P = (f, lat, y = 0) => {
     const i0 = Math.floor(f), t = f - i0, a = ((i0 % N) + N) % N, b = (a + 1) % N, pa = T.pts[a], pb = T.pts[b], da = T.dir[a], db = T.dir[b];
-    return [pa[0] + (pb[0] - pa[0]) * t - (da[1] + (db[1] - da[1]) * t) * lat, y, pa[1] + (pb[1] - pa[1]) * t + (da[0] + (db[0] - da[0]) * t) * lat];
+    return [pa[0] + (pb[0] - pa[0]) * t - (da[1] + (db[1] - da[1]) * t) * lat, y + Hh[a] + (Hh[b] - Hh[a]) * t, pa[1] + (pb[1] - pa[1]) * t + (da[0] + (db[0] - da[0]) * t) * lat];
   };
+  // hauteur du sol à (x,z) : suit la piste près d'elle, s'aplanit au loin
+  const groundH = (x, z) => { const nr = T.nearest(x, z); return Hh[nr.i] * clamp(1 - (nr.d - (half + 160)) / 320, 0, 1); };
   const wrap = i => ((i % N) + N) % N;
   const zoneAt = i => { const f = wrap(i) / N; for (const z of TH.zones) if (f < z[0]) return z[1]; return 'vert'; };
   const blur = (src, k) => { const o = new Float32Array(N); for (let i = 0; i < N; i++) { let s = 0; for (let j = -k; j <= k; j++) s += src[wrap(i + j)]; o[i] = s / (2 * k + 1); } return o; };
@@ -154,9 +158,11 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     const p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color(), c1 = new THREE.Color(TH.grass[0]), c2 = new THREE.Color(TH.grass[1]), c3 = new THREE.Color(TH.grass[2]);
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i), n1 = noise2(x / 420, z / 420), n2 = noise2(x / 150 + 9, z / 150 + 4);
+      p.setY(i, groundH(x, z));                                  // le terrain suit le relief de la piste
       c.copy(c1).lerp(c2, n1).lerp(c3, clamp(n2 * 1.4 - 0.55, 0, 1) * 0.7); c.toArray(col, i * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.computeVertexNormals();
     const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * gw / 190, uv.getY(i) * gw / 190);
     const ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: grassTex(aniso), vertexColors: true }));
     ground.receiveShadow = true; scene.add(ground);
@@ -269,7 +275,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   function place(key, x, z, ang, o = {}) {
     const v = o.v ?? Math.floor(R() * (Q.tier === 'low' ? Math.min(2, CAT[key].length) : CAT[key].length)), mdl = getModel(key, v), s = o.s || 1, r = (o.r ?? mdl.rad ?? 6) * s;
     if (!o.force && !free(x, z, r, o.minTrack ?? half + BARRIER + 4 + Math.min(r, 20))) return null;
-    const it = { x, z, ry: -ang, s, sx: o.sx, sy: o.sy, sz: o.sz, color: o.color, shade: o.shade };
+    const it = { x, z, y: groundH(x, z), ry: -ang, s, sx: o.sx, sy: o.sy, sz: o.sz, color: o.color, shade: o.shade };
     const id = key + '#' + v; if (!lists.has(id)) lists.set(id, []); lists.get(id).push(it);
     if (!o.ghost) { const ck = cellKey(x, z); if (!occ.has(ck)) occ.set(ck, []); occ.get(ck).push([x, z, r]); }
     if (mdl.signs) {
@@ -414,22 +420,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     items.forEach((l, v) => { if (l.length) { const im = instances(getModel('cloud', v).fixed, mCloud, l, { cast: false, receive: false }); im.frustumCulled = false; cloudGroup.add(im); } });
   }
 
-  // --- portique de départ ---
-  {
-    const k = new Kit(), zt = half + 16, H = 50;
-    for (const s of [-1, 1]) {
-      for (const [dx, dz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) k.box(1.4, H + 22, 1.4, 0x22252a, dx, (H + 22) / 2, s * zt + dz);
-      for (let y = 6; y < H + 20; y += 10) { k.box(7.4, 1, 7.4, y % 20 === 6 ? 0xffb703 : 0x22252a, 0, y, s * zt, { ao: 0 }); }
-      k.box(9, 3, 9, 0x8c877d, 0, 1.5, s * zt);
-    }
-    k.box(5, 22, zt * 2 + 8, 0x16171a, 0, H + 11, 0, { ao: 0.1 });
-    k.box(7, 1.4, zt * 2 + 10, 0xffb703, 0, H + 22.6, 0, { ao: 0 }); k.box(7, 1.4, zt * 2 + 10, 0xffb703, 0, H - 0.6, 0, { ao: 0 });
-    for (let j = -2; j <= 2; j++) { k.box(3, 7, 5, 0x0c0c0e, -3.4, H - 5, j * 9); k.cyl(1.7, 1.7, 0.8, 0xd62828, -5.1, H - 5, j * 9, 8, { rz: Math.PI / 2, ao: 0 }); }
-    const g = new THREE.Mesh(k.build(), mSolid), p = T.pts[0], ang = Math.atan2(T.dir[0][1], T.dir[0][0]);
-    g.position.set(p[0], 0, p[1]); g.rotation.y = -ang; g.castShadow = true; g.receiveShadow = true; scene.add(g); g.updateMatrix();
-    const bw = Math.min(zt * 2, 176);
-    decals.add(g.matrix, CELL.banner, 2.7, H + 11, 0, bw, bw / 8, 0); decals.add(g.matrix, CELL.banner, -2.7, H + 11, 0, bw, bw / 8, Math.PI);
-  }
+  // portique de départ : remplacé par le modèle Blender gate.glb (posé dans game.js)
 
   // --- création des maillages instanciés ---
   const CH = 950;

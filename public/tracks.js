@@ -72,6 +72,14 @@
       return { i: best, d: Math.sqrt(bd) };
     }
 
+    // relief : vallons doux et périodiques (se referment sur le tour), toujours >= 0
+    const height = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const u = i / N * Math.PI * 2;
+      const h = Math.sin(u * 2 + 0.7) * 0.5 + Math.sin(u * 3 - 1.3) * 0.28 + Math.sin(u * 5 + 2.1) * 0.16 + Math.sin(u * 8 - 0.5) * 0.1;
+      height[i] = (h + 1) * 36;   // ~0..72 : vallons fréquents + bosses marquées
+    }
+
     // arbres décoratifs (pseudo-aléatoire déterministe)
     let seed = 12345 + N;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -94,7 +102,7 @@
       for (let k = 0; k < count; k++) {
         const along = (k - (count - 1) / 2) * 22;
         const lat = side * def.width / 2;
-        objects.push({ type, x: p[0] + d[0] * along + nx * lat, y: p[1] + d[1] * along + ny * lat });
+        objects.push({ type, x: p[0] + d[0] * along + nx * lat, y: p[1] + d[1] * along + ny * lat, h: height[i] });
       }
     }
 
@@ -107,11 +115,11 @@
       const p = pts[i], d = dir[i], nx = -d[1], ny = d[0];
       for (const f of [-0.72, -0.24, 0.24, 0.72]) {
         const lat = f * (def.width / 2);
-        boxes.push({ x: p[0] + nx * lat, y: p[1] + ny * lat });
+        boxes.push({ x: p[0] + nx * lat, y: p[1] + ny * lat, h: height[i] });
       }
     }
 
-    return { name: def.name, w: def.width, pts, dir, N, L, bounds: { minX, minY, maxX, maxY }, nearest, trees, objects, boxes };
+    return { name: def.name, w: def.width, pts, dir, N, L, bounds: { minX, minY, maxX, maxY }, nearest, trees, objects, boxes, height };
   }
 
   root.TRACKS = TRACKS;
