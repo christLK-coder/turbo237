@@ -1,0 +1,140 @@
+# TURBO 237 — Feuille de route vers la version finale
+
+> **Cible : la qualité et le FUN de Beach Buggy Racing**, avec notre touche d'originalité
+> (le multijoueur entre amis, en réseau local **et** à distance) et une identité camerounaise.
+> Ce document est le plan maître, ordonné. Chaque phase se fait sur le **circuit pilote
+> (Mvog-Ada Speedway) d'abord**, on valide avec l'utilisateur, **puis** on généralise.
+
+---
+
+## 0. Garde-fous NON négociables (à relire avant chaque phase)
+
+- **Style = Beach Buggy Racing**, pas Need for Speed : arcade **stylisé, coloré, lisible, fun**.
+  Jamais de photoréalisme. Textures stylisées « peintes », pas réalistes.
+- **Originalité 237** : multijoueur ultra simple à rejoindre — LAN (même Wi-Fi) **et** à distance
+  (internet, sans config). C'est le cœur du projet, à ne jamais casser.
+- **Identité camerounaise** sans folklore lourd : taxis jaunes, benskin, quartiers, marchés,
+  végétation tropicale, enseignes locales.
+- **Couleurs** : identité **noir + jaune TURBO 237**. **PAS** de tricolore drapeau vert/rouge/jaune
+  (préférence explicite de l'utilisateur). La foule des tribunes reste multicolore (voulu).
+- **Confort** : caméra **calme** (l'utilisateur est sensible au motion sickness — pas de vibrations
+  excessives, FOV doux), son **posé** façon BBR (rond, pas agressif).
+- **Technique** : navigateur, Three.js r170 (embarqué), Node + ws. Modèles **GLB Blender**
+  (CC0 ou maison) + **vraies textures**. **Tout doit rester jouable hors-ligne/local.**
+- **Méthode** : qualité avant quantité. Circuit pilote → validation → généralisation.
+  Commits réguliers (dépôt github.com/christLK-coder/turbo237). Ne jamais casser physique/réseau
+  sans raison ; tester (syntaxe + rendu navigateur headless) avant de committer.
+- **Pipeline Blender** : worker `claude -p '<instr>' --allowed-tools "mcp__blender__*" --model <fable>`
+  (Blender doit être ouvert et connecté). Voir `docs/BLENDER_PIPELINE.md`.
+
+---
+
+## 1. État actuel — DÉJÀ FAIT ✅
+
+- Jeu de base : multijoueur LAN (ws), physique arcade 2D, drift / turbo / coup de bélier /
+  aspiration, objets poussables, tours, classement, championnat, clavier + tactile.
+- Sensations : caméra de poursuite dynamique (adoucie), recul/FOV liés à la vitesse, lignes de
+  vitesse, traces de pneus, vignette, secousses/flash d'impact.
+- Son : moteur à rapports, vent, drift, impacts, turbo — ton posé façon BBR.
+- Véhicules : 5 modèles **Kenney CC0** (taxi, 4x4, GT, pick-up, monster truck) teintés couleur
+  joueur + 3 procéduraux détaillés (benskin, bus, buggy).
+- Power-ups : caisses cadeaux (ramassage corrigé, barrent la piste), **bananes** (piège),
+  **mangue-fusée** (projectile à tête chercheuse **avec ciblage d'adversaire** : auto + touche T /
+  bouton CIBLE + réticule + alerte à la victime), **délestage** (ralentit tous les adversaires),
+  **nitro**. Autorité serveur sur les objets.
+- **Pipeline Blender ↔ Claude Code opérationnel et vérifié** (mcp-for-blender). Assets produits :
+  **portique gate.glb** + **tribunes grandstand.glb** (posés au départ, recolorés noir+jaune).
+- **Relief** : chaque circuit a un profil d'altitude ; piste, terrain, décor, voitures et caméra
+  suivent les vallons (montées/descentes). Visuel + caméra (pas encore de saut physique).
+- Jeu à distance : `JOUER-EN-LIGNE.bat` (tunnel Cloudflare, sans ouvrir de port).
+
+---
+
+## 2. PLAN ORDONNÉ — ce que Fable 5 exécute, dans l'ordre
+
+### Phase A — Vraies textures & matériaux (look BBR) ⏳ PROCHAIN
+**Objectif** : passer des aplats/textures procédurales simples à un rendu « peint » riche et chaleureux.
+- Textures stylisées haute qualité pour **asphalte, terre/latérite, herbe, sable** (soit procédurales
+  nettement améliorées, soit images CC0 embarquées — Poly Haven/ambientCG, licences à documenter).
+- Matériaux cohérents (mat/brillant) et **meilleur éclairage** (soleil + ambiance, ombres douces,
+  légère saturation chaude façon fin d'après-midi tropicale).
+- Appliquer d'abord sur le **circuit pilote**, comparer avant/après en rendu, valider.
+**Validation** : rendu navigateur ; le sol/route ne sont plus « plats », l'ensemble est chaud et lisible.
+
+### Phase B — Circuit pilote « vitrine » complet
+**Objectif** : amener Mvog-Ada à un niveau fini de référence (le mètre-étalon des autres circuits).
+- Relief réglé au bon dosage (vallons marqués mais agréables) ; ajouter **1-2 tremplins** →
+  implique un **saut physique** (vitesse verticale + gravité + état « en l'air »), synchronisé réseau.
+- Décor camerounais en **GLB Blender texturés** aux abords (boutiques à enseignes, étals de marché,
+  call-box, station, taxis/benskin garés) remplaçant les blocs procéduraux aux points clés.
+- Sections visuellement distinctes le long du tour (stade → quartier → marché → verdure).
+**Validation** : un tour complet « donne envie de jouer », relief + décor + textures cohérents.
+
+### Phase C — Véhicules premium
+**Objectif** : chaque véhicule stylisé, détaillé, avec personnalité (silhouette, jantes, vitres,
+phares/feux, pare-chocs), texturé façon BBR.
+- Améliorer/retexturer les 8 véhicules (Blender GLB), garder stats et équilibrage existants.
+- Détails animés simples (roues, suspension, inclinaison en virage).
+**Validation** : les 8 véhicules reconnaissables et « premium » dans le garage et en course.
+
+### Phase D — Pilotes / personnages
+**Objectif** : donner un visage au jeu, comme les personnages de BBR.
+- Avatars de pilotes stylisés (bustes/figures) à choisir, avec une pincée d'identité camerounaise
+  et d'humour. Affichés au garage, en vignette HUD et sur les véhicules ouverts (benskin, buggy).
+**Validation** : sélection de pilote fonctionnelle, lisible, fun.
+
+### Phase E — Son & musique
+**Objectif** : ambiance sonore complète et agréable.
+- Musique de menu et de course (boucle entraînante, libre de droits ou générée), réglage du volume.
+- Sons d'objets, de foule, d'ambiance ; moteurs par catégorie de véhicule.
+**Validation** : son posé, non fatigant, qui renforce le fun sans gêner.
+
+### Phase F — Variété & longueur des circuits (généralisation)
+**Objectif** : des circuits longs, variés, au bon rythme — pas juste longs.
+- Généraliser textures + relief + décor GLB aux autres circuits (Ovale du Mfoundi, Serpent du
+  Mont Fébé) avec **identités distinctes** (ville rapide ; montagne à épingles/vues).
+- Ajouter des circuits (littoral/sable type Kribi, jungle, nuit) ; **ponts, tunnels, passages en
+  hauteur, raccourcis équilibrés** (gestion explicite altitude/niveaux pour éviter collisions fantômes).
+- Allonger et rythmer (enchaînements virages rapides / épingles / sauts).
+**Validation** : chaque circuit a une identité claire et un bon rythme ; aucune régression réseau.
+
+### Phase G — IA adversaires + rubber-banding
+**Objectif** : jouable et fun même à peu de joueurs humains.
+- IA qui suit la trajectoire, drifte, utilise les objets ; **rubber-banding** (module la vitesse IA
+  selon l'écart) pour des courses serrées. S'inspirer de SuperTuxKart/Dust Racing 2D (algo, pas code).
+**Validation** : course solo ou à 2 humains + IA reste disputée et amusante.
+
+### Phase H — Garage 3D & interfaces
+**Objectif** : présentation pro, identité noir+jaune.
+- Garage 3D (véhicule en rotation, éclairage studio), sélection élégante, stats visuelles.
+- Polir : accueil, salon, sélection circuit, compte à rebours, HUD, classement, résultats,
+  championnat. **QR code** pour rejoindre vite depuis un téléphone.
+**Validation** : navigation fluide, cohérente, lisible PC + mobile.
+
+### Phase I — Multijoueur à distance robuste
+**Objectif** : jouer entre amis par internet, fluide.
+- Fiabiliser le tunnel (`JOUER-EN-LIGNE.bat`) ; prédiction/réconciliation + interpolation
+  (embarquer @geckos.io/snapshot-interpolation, BSD) pour lisser à distance ; gérer déconnexions/
+  reconnexions sans doublon ; option P2P (Trystero) en secours.
+**Validation** : partie à distance jouable et fluide, salon robuste.
+
+### Phase J — Optimisation mobile & finition
+**Objectif** : fluide sur PC et téléphones modestes.
+- LOD, `InstancedMesh`, réduction des draw calls/matériaux, textures optimisées, qualité adaptative
+  (profils low/medium/high), limiter les effets coûteux sur mobile.
+- Tests réels sur **plusieurs appareils dont un téléphone** (le test multi-onglets ne suffit pas).
+**Validation** : 30+ FPS stable sur mobile correct, multijoueur LAN + distance OK.
+
+---
+
+## 3. Barre de qualité « Beach Buggy » (références à viser)
+
+- **Lisibilité** avant tout : on comprend la route, les adversaires, les objets en un coup d'œil.
+- **Énergie arcade** : couleurs franches, effets généreux (poussière, étincelles, turbo) mais pas
+  envahissants ; sensation de vitesse sans fatigue.
+- **Pistes vivantes** : relief, décor animé, raccourcis, sauts — chaque circuit raconte un lieu.
+- **Fun > réalisme** : physique arcade permissive, objets spectaculaires et **contrables**
+  (portée, esquive, défense), rythme soutenu.
+- **Accessible** : rejoindre en un lien/QR, clavier ou tactile, zéro installation pour les invités.
+
+Licences de toute ressource ajoutée : voir `docs/ASSET_LICENSES.md` (CC0 ou maison uniquement).
