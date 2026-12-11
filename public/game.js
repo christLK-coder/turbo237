@@ -165,6 +165,9 @@ for (let i = 1; i <= 10; i++) $('selLaps').add(new Option(i, i));
 VEHICLES.forEach((v, i) => $('selVehicle').add(new Option(v.name, i)));
 $('selTrack').onchange = () => send({ t: 'cfg', trackId: +$('selTrack').value });
 $('selLaps').onchange = () => send({ t: 'cfg', laps: +$('selLaps').value });
+for (let i = 0; i <= 7; i++) $('selBots').add(new Option(i ? i : 'Aucun', i));
+$('selBots').onchange = () => send({ t: 'cfg', bots: +$('selBots').value });
+$('selLevel').onchange = () => send({ t: 'cfg', level: +$('selLevel').value });
 $('selVehicle').onchange = () => { myVehicle = +$('selVehicle').value; localStorage.setItem('t237_vehicle', myVehicle); send({ t: 'vehicle', vehicle: myVehicle }); };
 $('startBtn').onclick = () => send({ t: 'start' });
 $('vol').value = Math.round(SET.vol * 100);
@@ -183,9 +186,10 @@ function renderLobby() {
   if (!lobby) return;
   const host = lobby.hostId === myId;
   $('plist').innerHTML = lobby.players.map(p =>
-    `<li><span class="pring" style="border-color:${p.color}">${pilotFace(p.pilot | 0, 34)}</span><b>${esc(p.name)}</b><span class="hint">${PILOTS[p.pilot | 0].name} · ${VEHICLES[p.vehicle].name}</span>${p.id === lobby.hostId ? '<span class="tag">HÔTE</span>' : ''}${p.id === myId ? '<span class="tag" style="background:#fff">TOI</span>' : ''}<span class="pts">${lobby.raceNo ? p.points + ' pts' : ''}</span></li>`).join('');
+    `<li><span class="pring" style="border-color:${p.color}">${pilotFace(p.pilot | 0, 34)}</span><b>${esc(p.name)}</b><span class="hint">${PILOTS[p.pilot | 0].name} · ${VEHICLES[p.vehicle].name}</span>${p.bot ? '<span class="tag" style="background:#9aa3b8">IA</span>' : ''}${p.id === lobby.hostId ? '<span class="tag">HÔTE</span>' : ''}${p.id === myId ? '<span class="tag" style="background:#fff">TOI</span>' : ''}<span class="pts">${lobby.raceNo ? p.points + ' pts' : ''}</span></li>`).join('');
   $('selTrack').value = lobby.trackId; $('selLaps').value = lobby.laps;
   $('selTrack').disabled = !host; $('selLaps').disabled = !host;
+  $('selBots').value = lobby.bots | 0; $('selLevel').value = lobby.level ?? 1; $('selBots').disabled = !host; $('selLevel').disabled = !host;
   $('selVehicle').value = myVehicle;
   $('hostArea').classList.toggle('hidden', !host);
   $('waitArea').classList.toggle('hidden', host);

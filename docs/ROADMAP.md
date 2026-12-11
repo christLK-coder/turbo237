@@ -148,11 +148,18 @@ Corniche de Kribi (sable, océan, cocotiers), Forêt de Mbalmayo (jungle), Basto
 Nouvelles zones `plage` et `jungle`. Vérifié : écart minimal entre portions de piste, sauts sur chaque circuit, rendu sans erreur.
 **Non fait** : ponts, tunnels, passages superposés et raccourcis (demandent une physique multi-niveaux) ; essai réseau réel.
 
-### Phase G — IA adversaires + rubber-banding
+### Phase G — IA adversaires + rubber-banding 🟡 FAIT — en attente de validation
 **Objectif** : jouable et fun même à peu de joueurs humains.
 - IA qui suit la trajectoire, drifte, utilise les objets ; **rubber-banding** (module la vitesse IA
   selon l'écart) pour des courses serrées. S'inspirer de SuperTuxKart/Dust Racing 2D (algo, pas code).
 **Validation** : course solo ou à 2 humains + IA reste disputée et amusante.
+**État (2026-12-11)** : IA simulée par le serveur (`server.js`, section « ADVERSAIRES IA ») : 0 à 7 adversaires et 3 niveaux
+réglés par l'hôte dans le salon. Elles suivent une file, ralentissent en virage, s'évitent, ramassent et utilisent les objets
+(bananes, mangues, délestage, nitro), subissent pièges, fusées et coups de bélier. Élastique : vitesse modulée selon l'écart
+avec le meilleur humain. Test sans navigateur : `scripts/test-ia.js` (niveau Normal : arrivées à ±1,5 s d'un humain rapide,
+humain lent classé 4e sur 6). Corrigé au passage : la boucle serveur utilisait un pas fixe de 20 ms alors que le minuteur
+Windows tombe vers 31 ms (simulation à ~65 % du temps réel, diffusion à ~10 Hz au lieu de 17).
+**Non fait** : drift/turbo de jauge et bélier côté IA, IA sur les sauts (elles roulent, les clients affichent le saut) ; à valider en jeu réel.
 
 ### Phase H — Garage 3D & interfaces
 **Objectif** : présentation pro, identité noir+jaune.
