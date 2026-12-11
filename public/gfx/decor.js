@@ -11,7 +11,10 @@ const DEFS = {
   benskin: { s: 1, rot: 0 }, palmier: { s: 1 },
   // lot 2
   immeuble: { s: 1, tint: 'wall' }, immeuble_chantier: { s: 1, tint: 'wall' }, taxi: { s: 1, rot: 0 }, minibus: { s: 1, rot: 0, tint: 'paint' },
-  personnage_a: { s: 1, tint: 'cloth' }, personnage_b: { s: 1, tint: 'cloth' }, manguier: { s: 1 }
+  personnage_a: { s: 1, tint: 'cloth' }, personnage_b: { s: 1, tint: 'cloth' }, manguier: { s: 1 },
+  // lot 3 (cell : case de l'atlas imposée aux enseignes du modèle)
+  station: { s: 1, tint: 'paint', cell: 'shop14' }, voiture: { s: 1, rot: 0, tint: 'paint' }, bananier: { s: 1 }, flamboyant: { s: 1 }, fromager: { s: 1 },
+  cocotier: { s: 1 }, charrette: { s: 1, rot: 0 }, lampadaire: { s: 1 }, poteau: { s: 1 }, panneau: { s: 1, cell: 'bill' }, parasol: { s: 1, tint: 'cloth' }
 };
 const READY = new Map();
 
@@ -27,9 +30,9 @@ function convert(root, def) {
     g.applyMatrix4(M.multiplyMatrices(R, m.matrixWorld));
     if (!g.attributes.normal) g.computeVertexNormals();
     const mat = m.material, name = mat.name || '';
-    if (name === 'sign' || m.name === 'sign') {                  // emplacement d'enseigne : remplacé par une décalcomanie de l'atlas
+    if (name === 'sign' || m.name.startsWith('sign')) {                  // emplacement d'enseigne : remplacé par une décalcomanie de l'atlas
       g.computeBoundingBox(); const b = g.boundingBox;
-      signs.push({ x: b.max.x + 0.2, y: (b.min.y + b.max.y) / 2, z: (b.min.z + b.max.z) / 2, w: b.max.z - b.min.z, h: b.max.y - b.min.y });
+      signs.push({ x: b.max.x + 0.2, y: (b.min.y + b.max.y) / 2, z: (b.min.z + b.max.z) / 2, w: b.max.z - b.min.z, h: b.max.y - b.min.y, cell: def.cell });
       return;
     }
     const T = name === def.tint ? parts.tint : parts.fixed, c = name === def.tint ? { r: 1, g: 1, b: 1 } : mat.color;

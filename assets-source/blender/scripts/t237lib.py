@@ -428,3 +428,112 @@ def run(name, outdir=None, offset_x=0.0):
     if outdir:
         export(name, outdir)
     return ob
+
+
+# ======================================================================
+# LOT 3 additions (station, hatchback, tropical plants, street furniture)
+# ======================================================================
+PALETTE.update({
+    "flower_red": (0xE8371C, 0.8, 0),
+    "flower_orange": (0xF66A1C, 0.8, 0),
+    "bud_purple": (0x7A2B5E, 0.8, 0),
+    "trunk_pale": (0xCDBFA2, 0.95, 0),
+    "sack": (0xD9C592, 0.95, 0),
+    "cloth_dark": (0x3A3632, 0.9, 0),
+    "stem_green": (0x8FB84A, 0.85, 0),
+})
+
+
+def blade(p, origin, yaw, e0, bend, L, W, mat, n=8, prof=None, notch=None, cup=0.4, rib=0.35, pw=1.25, roll=0.0,
+          zig=0.0, rib_mat=None, rib_w=0.45, tip=0.25):
+    """Leaf / frond as a closed diamond-section shell (has thickness, no double-sided reliance).
+    origin: base point; yaw: heading; e0: start elevation (rad); bend: total droop (rad); L length; W half-width.
+    prof(t) -> width factor; notch {(station, side): factor} tears the edge; cup: how far edges hang below the rib;
+    zig: alternate stations narrower (palm leaflets); roll: sideways tilt (rad)."""
+    d = Vector((math.cos(yaw), math.sin(yaw), 0)); Z = Vector((0, 0, 1)); side0 = Z.cross(d)
+    pos = Vector(origin)
+    verts = []; faces = []
+    ds = L / (n - 1)
+    notch = notch or {}
+    if prof is None:
+        prof = lambda t: math.sin(math.pi * min(1, 0.1 + t * 0.9) ** 0.8) ** 0.7
+    for i in range(n):
+        t = i / (n - 1)
+        e = e0 - bend * t ** pw
+        tang = d * math.cos(e) + Z * math.sin(e)
+        nrm0 = -d * math.sin(e) + Z * math.cos(e)
+        side = side0 * math.cos(roll) + nrm0 * math.sin(roll)
+        nrm = nrm0 * math.cos(roll) - side0 * math.sin(roll)
+        w = W * prof(t)
+        if zig and i % 2 == 1:
+            w *= (1 - zig)
+        if i == n - 1:
+            w = min(w, tip)
+        if i == 0:
+            w = min(w, max(0.5, W * 0.12))
+        wl = w * notch.get((i, 0), 1.0); wr = w * notch.get((i, 1), 1.0)
+        adv = tang * (0.9 if (zig and i % 2 == 0) else 0)
+        verts += [pos + nrm * (0.2 * w), pos + side * wl - nrm * cup * wl + adv, pos - side * wr - nrm * cup * wr + adv,
+                  pos - nrm * (rib + 0.08 * w)]
+        pos = pos + tang * ds
+    for i in range(n - 1):
+        a = i * 4; b = a + 4
+        faces += [(a, b, b + 1, a + 1), (a, a + 2, b + 2, b), (a + 3, a + 1, b + 1, b + 3), (a + 3, b + 3, b + 2, a + 2)]
+    faces += [(0, 1, 3), (0, 3, 2)]
+    e = (n - 1) * 4
+    faces += [(e, e + 3, e + 1), (e, e + 2, e + 3)]
+    p.mesh(verts, faces, mat)
+    if rib_mat:
+        rv = []; rf = []
+        for i in range(n):
+            top = verts[i * 4]; c = verts[i * 4 + 3]
+            l = verts[i * 4 + 1]; r_ = verts[i * 4 + 2]
+            k = 1.0 - i / (n - 1) * 0.75
+            up = (top - c).normalized()
+            dl = (l - top); dr = (r_ - top)
+            fl = min(1.0, rib_w * k / max(dl.length, 1e-4)); fr = min(1.0, rib_w * k / max(dr.length, 1e-4))
+            rv += [top + up * rib_w * 0.9 * k, top + dl * fl - up * 0.04, top + dr * fr - up * 0.04]
+        for i in range(n - 1):
+            a = i * 3; b = a + 3
+            rf += [(a, b, b + 1, a + 1), (a, a + 2, b + 2, b), (a + 1, b + 1, b + 2, a + 2)]
+        rf += [(0, 1, 2), ((n - 1) * 3, (n - 1) * 3 + 2, (n - 1) * 3 + 1)]
+        p.mesh(rv, rf, rib_mat)
+    return pos
+
+
+def export3(name, outdir):
+    """Lot-3 export: sign children are named 'sign', 'sign.001', ... in the GLB."""
+    ob = bpy.data.objects[name]
+    os.makedirs(outdir, exist_ok=True)
+    keep = ob.location.copy()
+    ob.location = (0, 0, 0)
+    kids = sorted(ob.children, key=lambda k: k.name)
+    names = [k.name for k in kids]
+    for i, k in enumerate(kids):
+        k.name = "sign" if i == 0 else "sign.%03d" % i
+    for o in bpy.context.view_layer.objects:
+        o.select_set(False)
+    ob.select_set(True)
+    for k in kids:
+        k.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    path = os.path.join(outdir, name + ".glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_yup=True,
+                              export_cameras=False, export_lights=False, export_animations=False)
+    ob.location = keep
+    for k, n in zip(kids, names):
+        k.name = n
+    me = ob.data
+    me.calc_loop_triangles()
+    d = ob.dimensions
+    print(f"{name}.glb {os.path.getsize(path)/1024:.1f} KB tris={len(me.loop_triangles) + 2*len(kids)} dims={d.x:.1f}x{d.y:.1f}x{d.z:.1f} mats={[m.name for m in me.materials] + (['sign'] if kids else [])}")
+
+
+def run3(name, outdir=None, offset_x=0.0):
+    import importlib
+    mod = importlib.import_module("prop_" + name)
+    importlib.reload(mod)
+    ob = mod.build(offset_x)
+    if outdir:
+        export3(name, outdir)
+    return ob

@@ -301,7 +301,9 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   };
   // décor modélisé dans Blender : remplace le procédural dès que le GLB est chargé (sinon repli procédural)
   const GLB = { boutique: ['boutique'], house: ['maison'], stall: ['etal'], moto: ['benskin'], palm: ['palmier'], imm3: ['immeuble'], imm4: ['immeuble_chantier', 'immeuble'],
-    taxi: ['taxi'], minibus: ['minibus'], person: ['personnage_a', 'personnage_b'], vendor: ['personnage_b'], mango: ['manguier'] };
+    taxi: ['taxi'], minibus: ['minibus'], person: ['personnage_a', 'personnage_b'], vendor: ['personnage_b'], mango: ['manguier'],
+    station: ['station'], car: ['voiture'], banana: ['bananier'], flamboyant: ['flamboyant'], fromager: ['fromager'], coco: ['cocotier'], cart: ['charrette'],
+    lamp: ['lampadaire'], pole: ['poteau'], billboard: ['panneau'], parasol: ['parasol'] };
   for (const key in GLB) { const ok = GLB[key].filter(n => decorModel(n)); if (ok.length) CAT[key] = ok.map(n => () => decorModel(n)); }
   CAT.callbox = decorModel('callbox') ? [() => decorModel('callbox')] : CAT.parasol;
   const VEG = new Set(['palm', 'coco', 'banana', 'mango', 'flamboyant', 'fromager', 'bush', 'tuft']);
