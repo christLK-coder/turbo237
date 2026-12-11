@@ -285,6 +285,32 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     m.receiveShadow = true; m.renderOrder = 3; scene.add(m);
   }
 
+  // tremplins : rampe noire et jaune (même profil que la physique : T.rampH)
+  if (T.ramps && T.ramps.length) {
+    const k = new Kit(0), YEL = 0xffb703, BLK = 0x1b1b1e, SEG = 8, STR = 8;
+    for (const r of T.ramps) {
+      const hAt = t => r.lip * Math.pow(t, 1.5), f = t => r.i0 + t * r.n;
+      for (let a = 0; a < SEG; a++) {
+        const t0 = a / SEG, t1 = (a + 1) / SEG, h0 = hAt(t0) + 0.25, h1 = hAt(t1) + 0.25;
+        for (let b = 0; b < STR; b++) {                                   // dessus : chevrons en damier décalé
+          const l0 = -r.lat + b * 2 * r.lat / STR, l1 = l0 + 2 * r.lat / STR, col = (a + (b < STR / 2 ? b : STR - 1 - b)) % 2 ? YEL : BLK;
+          k.quad(P(f(t0), l0, h0), P(f(t0), l1, h0), P(f(t1), l1, h1), P(f(t1), l0, h1), col);
+        }
+        for (const sd of [-1, 1]) {                                        // flancs
+          const A = P(f(t0), sd * r.lat, 0), B = P(f(t1), sd * r.lat, 0), C = P(f(t1), sd * r.lat, h1), D = P(f(t0), sd * r.lat, h0);
+          if (sd > 0) k.quad(A, B, C, D, 0x3a3a40); else k.quad(B, A, D, C, 0x3a3a40);
+        }
+      }
+      for (let b = 0; b < STR; b++) {                                      // face arrière sous la lèvre
+        const l0 = -r.lat + b * 2 * r.lat / STR, l1 = l0 + 2 * r.lat / STR, hl = hAt(1) + 0.25;
+        k.quad(P(f(1), l1, 0), P(f(1), l0, 0), P(f(1), l0, hl), P(f(1), l1, hl), b % 2 ? YEL : BLK);
+      }
+      for (const sd of [-1, 1]) k.quad(P(f(0) - 0.25, sd * r.lat - 1.5, 0.3), P(f(0) - 0.25, sd * r.lat + 1.5, 0.3), P(f(1), sd * r.lat + 1.5, r.lip + 1.6), P(f(1), sd * r.lat - 1.5, r.lip + 1.6), 0xf4f2ec);   // liserés blancs
+    }
+    const m = new THREE.Mesh(k.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    m.castShadow = !!Q.shadow; m.receiveShadow = true; scene.add(m);
+  }
+
   // ---------- Décor instancié ----------
   const CAT = {
     palm: [1, 2, 3].map(s => () => PR.palm(s)), coco: [4, 5].map(s => () => PR.coco(s)), banana: [6, 7].map(s => () => PR.banana(s)),

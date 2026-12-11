@@ -28,6 +28,7 @@ function recolorNoFlag(root) {
 
 // ---------- Constantes physiques ----------
 const BASE_VMAX = 430, BASE_ACCEL = 300, BASE_TURN = 2.5;
+const GRAVITY = 230;        // gravité des sauts (unités/s²)
 const FENCE = 60;           // distance au-delà du bord où l'on est repoussé (réduite de 100 à 60 : décor plus proche de la piste)
 const OBJ = { b: { r: 9, m: 0.28, h: 14 }, c: { r: 6, m: 0.10, h: 12 } };
 
@@ -775,6 +776,22 @@ class Race {
     }
   }
 
+  // ---------- Saut : hauteur au-dessus de la piste ----------
+  // Au sol, la voiture suit la rampe et mémorise sa vitesse verticale ; en quittant la lèvre elle part en
+  // vol balistique. Renvoie true à l'atterrissage. Aucune donnée réseau en plus : chaque client rejoue le
+  // saut des autres à partir de leur position et de leur vitesse.
+  stepAir(c, idx, speed, dt) {
+    const g = this.track.rampH(c.x, c.y, idx), gPrev = c.gPrev || 0; c.gPrev = g;
+    let z = c.z || 0, vz = c.vz || 0;
+    if (!c.air) {
+      if (g >= gPrev - 0.5) { c.vz = clamp((g - gPrev) / dt, 0, speed * 0.3); c.z = g; return false; }   // au sol : suit la rampe
+      c.air = true; c.airT = 0; z = gPrev;                                                              // le sol se dérobe (lèvre) : décollage
+    }
+    vz -= GRAVITY * dt; z += vz * dt; c.airT += dt;
+    if (z <= g) { c.z = g; c.vz = 0; c.air = false; return true; }
+    c.z = z; c.vz = vz; return false;
+  }
+
   // ---------- Physique (ma voiture) ----------
   stepMe(dt) {
     const me = this.me, T = this.track, st = me.st;
@@ -816,17 +833,19 @@ class Race {
     if (me.slowT > 0) vmax *= 0.55;   // bananes ou délestage
     if (me.fin) vmax *= 0.6;
 
-    // moteur / frein
-    if (inp.brake) vf += (vf > -60 ? -520 : 0) * dt;
+    // moteur / frein (en l'air : ni moteur ni frein, on garde son élan)
+    const air = !!me.air;
+    if (air) { /* vol */ }
+    else if (inp.brake) vf += (vf > -60 ? -520 : 0) * dt;
     else if (vf < vmax) vf += BASE_ACCEL * st.accel * (me.turboT > 0 ? 2.2 : 1) * (1 - Math.max(0, vf) / vmax * 0.6) * dt;
     else vf += (vmax - vf) * 2.5 * dt;
-    vf *= 1 - 0.25 * dt;
-    if (me.grass) vf *= 1 - 1.3 * st.grass * dt;
+    vf *= 1 - (air ? 0.05 : 0.25) * dt;
+    if (me.grass && !air) vf *= 1 - 1.3 * st.grass * dt;
 
     // drift
-    const drifting = inp.drift && Math.abs(vf) > 110 && !me.fin;
+    const drifting = inp.drift && Math.abs(vf) > 110 && !me.fin && !air;
     me.drifting = drifting;
-    const grip = drifting ? 1.7 : (me.grass ? 4.5 : 8.5);
+    const grip = air ? 0.4 : drifting ? 1.7 : (me.grass ? 4.5 : 8.5);
     vl *= Math.max(0, 1 - grip * dt);
     if (drifting) {
       vf *= 1 - 0.22 * dt;
@@ -851,7 +870,7 @@ class Race {
     me.ramLatch = inp.ram;
 
     // direction
-    const turn = BASE_TURN * st.turn * (drifting ? 1.5 : 1) * (me.grass ? 0.8 : 1);
+    const turn = BASE_TURN * st.turn * (drifting ? 1.5 : 1) * (me.grass ? 0.8 : 1) * (air ? 0.3 : 1);
     const sf = clamp(Math.abs(vf) / 160, 0, 1) * Math.sign(vf || 1);
     me.a += steer * turn * sf * dt + me.spin * dt;
     me.spin *= Math.max(0, 1 - 4 * dt);
@@ -860,8 +879,13 @@ class Race {
     me.vx = fx * vf + rx * vl; me.vy = fy * vf + ry * vl;
     me.x += me.vx * dt; me.y += me.vy * dt;
 
-    this.collideCars(me, dt);
-    this.collideObjects(me, dt);
+    // saut
+    if (this.stepAir(me, me.idx, Math.abs(vf), dt) && me.airT > 0.15) {          // atterrissage
+      me.joltT = Math.max(me.joltT, 0.2); this.emit('dust', me.x, me.y, 14, 70, 16); if (audio) audio.crash(0.25);
+      if (me.airT > 0.55) { me.gauge = Math.min(2, me.gauge + 0.3); this.toast('🚀 Beau saut ! Jauge +'); }   // sauter récompense
+    }
+
+    if ((me.z || 0) < 6) { this.collideCars(me, dt); this.collideObjects(me, dt); }   // en vol, on passe au-dessus
 
     // progression / tours
     const N = T.N, i = me.idx;
@@ -905,7 +929,7 @@ class Race {
 
   collideCars(me, dt) {
     for (const o of this.cars.values()) {
-      if (o === me) continue;
+      if (o === me || (o.z || 0) > 6) continue;
       const dx = me.x - o.x, dy = me.y - o.y, d = Math.hypot(dx, dy) || 0.01, minD = me.st.r + o.st.r;
       if (d >= minD) continue;
       const nx = dx / d, ny = dy / d, overlap = minD - d;
@@ -967,6 +991,7 @@ class Race {
       const k = 1 - Math.exp(-12 * dt);
       c.x = lerp(c.x, c.tx, k); c.y = lerp(c.y, c.ty, k); c.a = angLerp(c.a, c.ta, k);
       c.vx = c.tvx; c.vy = c.tvy;
+      c.idx = this.track.nearest(c.x, c.y, c.idx).i; this.stepAir(c, c.idx, Math.hypot(c.vx, c.vy), dt);
       if (c.flags & 1 || c.flags & 4) this.emit('dust', c.x, c.y, 1, 30, 8);
       if (c.flags & 2) this.emit('flame', c.x - Math.cos(c.a) * 14, c.y - Math.sin(c.a) * 14, 2, 20, 5);
       if (c.flags & 1) {
@@ -1020,11 +1045,13 @@ class Race {
       c.dispY = c.id === myId && this.me ? this.heightXY(c.x, c.y, cIdx) : lerp(c.dispY || 0, this.heightAt(c.prog), 1 - Math.exp(-14 * frame));
       let yy = c.dispY;
       if (c.joltT > 0) { c.joltT -= frame; yy += Math.abs(Math.sin(c.joltT * 28)) * c.joltT * 4; }
+      yy += c.z || 0;
+      c.pitch = lerp(c.pitch || 0, c.air ? clamp((c.vz || 0) / 420, -0.22, 0.26) : (c.z > 0.3 ? 0.14 : 0), 1 - Math.exp(-9 * frame));
       m.position.set(c.x, yy, c.y);
       const fx = Math.cos(c.a), fy = Math.sin(c.a);
       const vl = c.vx * -fy + c.vy * fx, vf = c.vx * fx + c.vy * fy;
       c.roll = lerp(c.roll, clamp(-vl * 0.0012, -0.18, 0.18), 0.15);
-      m.rotation.set(c.roll, -c.a, 0, 'YXZ');
+      m.rotation.set(c.roll, -c.a, c.pitch, 'YXZ');
       const steer = c.id === myId ? (me.steerVis || 0) : clamp(vl / 150, -1, 1);
       for (const w of m.userData.wheels) {
         w.userData.spin.rotation.z -= vf * frame / w.userData.r;
@@ -1048,7 +1075,8 @@ class Race {
       if (this.camH == null) { this.camH = mh; this.lookH = mh; }
       // hauteur du sol sous la caméra (derrière la voiture) : évite de passer sous la piste au sommet d'une côte
       const back = this.heightAt(me.idx - dist / (this.track.L / this.track.N));
-      this.camH = lerp(this.camH, Math.max(mh, back), ky); this.lookH = lerp(this.lookH, mh, ky);
+      const jz = (me.z || 0) * 0.6;
+      this.camH = lerp(this.camH, Math.max(mh, back) + jz, ky); this.lookH = lerp(this.lookH, mh + jz, ky);
       const h = 23 + sp * (cf ? 0.008 : 0.016) - (boost && !cf ? 4 : 0);
       this.camPos.x = lerp(this.camPos.x, tx, k); this.camPos.z = lerp(this.camPos.z, tz, k);
       this.camPos.y = Math.max(this.camH + h, back + 9, mh + 9);

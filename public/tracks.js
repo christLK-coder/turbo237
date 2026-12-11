@@ -3,6 +3,7 @@
   const TRACKS = [
     {
       name: 'Mvog-Ada Speedway', width: 170,
+      ramps: [[0.09, 9], [0.695, 6.5]],   // tremplins : [fraction du tour, hauteur de la lèvre]
       pts: [[0, 0], [900, -120], [1650, 0], [2050, 420], [1950, 950], [1450, 1150], [1150, 850],
             [750, 950], [520, 1450], [0, 1560], [-520, 1250], [-650, 650], [-420, 170]]
     },
@@ -121,7 +122,21 @@
       }
     }
 
-    return { name: def.name, w: def.width, pts, dir, N, L, bounds: { minX, minY, maxX, maxY }, nearest, trees, objects, boxes, height };
+    // tremplins : rampe de 60 unités de long sur la partie centrale de la piste
+    const ramps = (def.ramps || []).map(([f, lip]) => ({ i0: Math.round(f * N), n: 6, lip, lat: def.width / 2 * 0.6 }));
+    // hauteur de la rampe sous le point (x, y) proche de l'indice idx (0 hors rampe)
+    function rampH(x, y, idx) {
+      for (const r of ramps) {
+        const di = idx - r.i0; if (di < -1 || di > r.n) continue;
+        const q = pts[idx], d = dir[idx], dx = x - q[0], dy = y - q[1];
+        const sAlong = di + (dx * d[0] + dy * d[1]) / (L / N); if (sAlong <= 0 || sAlong > r.n) continue;
+        if (Math.abs(dy * d[0] - dx * d[1]) > r.lat) continue;
+        return r.lip * Math.pow(sAlong / r.n, 1.5);
+      }
+      return 0;
+    }
+
+    return { name: def.name, w: def.width, pts, dir, N, L, bounds: { minX, minY, maxX, maxY }, nearest, trees, objects, boxes, height, ramps, rampH };
   }
 
   root.TRACKS = TRACKS;

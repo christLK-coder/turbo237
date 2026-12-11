@@ -89,7 +89,7 @@ ramassage des caisses vérifié par test automatique (32/32, `scripts/test-caiss
 déjà en stock, décor rapproché (marge hors-piste réduite de 100 à 60 unités — seul changement de physique).
 Lot 3 Blender intégré : 24 modèles au total ; ne restent procéduraux que barrières, pneus, rochers, buissons, touffes.
 
-### Phase B — Circuit pilote « vitrine » complet
+### Phase B — Circuit pilote « vitrine » complet 🟡 FAIT — en attente de validation
 **Objectif** : amener Mvog-Ada à un niveau fini de référence (le mètre-étalon des autres circuits).
 - Relief réglé au bon dosage (vallons marqués mais agréables) ; ajouter **1-2 tremplins** →
   implique un **saut physique** (vitesse verticale + gravité + état « en l'air »), synchronisé réseau.
@@ -97,6 +97,11 @@ Lot 3 Blender intégré : 24 modèles au total ; ne restent procéduraux que bar
   call-box, station, taxis/benskin garés) remplaçant les blocs procéduraux aux points clés.
 - Sections visuellement distinctes le long du tour (stade → quartier → marché → verdure).
 **Validation** : un tour complet « donne envie de jouer », relief + décor + textures cohérents.
+**État (2026-12-11)** : décor Blender (24 modèles) et relief faits en phase A-bis. Ajoutés : **2 tremplins** sur Mvog-Ada
+(`ramps` dans `tracks.js`) avec **saut physique** (hauteur, gravité, état en l'air : ni moteur ni frein, direction réduite,
+on survole voitures et objets, bonus de jauge à l'atterrissage). Synchronisation réseau sans nouveau message : chaque
+client rejoue le saut des autres à partir de leur position/vitesse. Test : `scripts/test-saut.js`. Reste à valider en
+jeu réel à plusieurs, et à doser (hauteur, emplacement) selon le retour de l'utilisateur.
 
 ### Phase C — Véhicules premium
 **Objectif** : chaque véhicule stylisé, détaillé, avec personnalité (silhouette, jantes, vitres,

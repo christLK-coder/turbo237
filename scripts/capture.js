@@ -29,7 +29,7 @@ const fs = require('fs'), path = require('path');
     await page.screenshot({ path: path.join(out, '00_jeu_depart.png') });
     const views = [
       ['01_depart', -14, 0, 0], ['02_quartier', 0.12, 0, 0], ['03_virage', 0.19, 0.3, 0], ['04_carrefour', 0.28, 0, 0], ['05_marche', 0.40, -0.3, 0],
-      ['06_vert', 0.55, 0, 0], ['07_residentiel', 0.72, 0, 0], ['08_haut', 0.55, 0, 1], ['09_sol', 0.12, 0.85, 2], ['10_boutiques', 0.14, 0.6, 2], ['11_marche_cote', 0.41, 0.6, 2], ['12_residentiel_cote', 0.72, -0.6, 3], ['13_rue_quartier', 0.13, 1, 4], ['14_rue_carrefour', 0.27, 1, 4], ['15_rue_marche', 0.40, -1, 4], ['16_rue_quartier2', 0.86, -1, 4], ['17_station_d', 0.2725, 1, 5], ['18_station_g', 0.2725, -1, 5]
+      ['06_vert', 0.55, 0, 0], ['07_residentiel', 0.72, 0, 0], ['08_haut', 0.55, 0, 1], ['09_sol', 0.12, 0.85, 2], ['10_boutiques', 0.14, 0.6, 2], ['11_marche_cote', 0.41, 0.6, 2], ['12_residentiel_cote', 0.72, -0.6, 3], ['13_rue_quartier', 0.13, 1, 4], ['14_rue_carrefour', 0.27, 1, 4], ['15_rue_marche', 0.40, -1, 4], ['16_rue_quartier2', 0.86, -1, 4], ['19_tremplin1', 0.072, 0, 0], ['20_tremplin2', 0.68, 0, 0], ['21_tremplin_cote', 0.085, 0.9, 2], ['17_station_d', 0.2725, 1, 5], ['18_station_g', 0.2725, -1, 5]
     ].filter(v => process.env.ONLY ? process.env.ONLY.split(",").includes(v[0]) : true);
     for (const [name, f, lat, mode] of views) {
       const url = await page.evaluate(([f, lat, mode]) => {
