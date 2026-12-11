@@ -2,3 +2,4 @@ node_modules/
 .github/modernize/
 tools/
 *.blend1
+__pycache__/
