@@ -899,3 +899,93 @@ def vcheck(path):
         out.append(f"  {nd['name']}: tris={tris} pos_blender=({t[0]:.2f}, {-t[2]:.2f}, {t[1]:.2f}) rot={[round(a, 4) for a in rq]} scale={[round(a, 3) for a in sc]}")
     print(f"{os.path.basename(path)} {len(data)/1024:.1f} KB mats={[m['name'] for m in js.get('materials', [])]}")
     print("\n".join(out))
+
+
+# ======================================================================
+# PILOTS: standard head mount shared by the pilot busts (pilots.py) and the riders of the open vehicles.
+# A head object has its ORIGIN AT THE NECK BASE, faces +X, and every head uses the same skull / neck size,
+# so the game can swap any pilot head onto "pilot_head".
+# ======================================================================
+NECK_R = 0.55                 # neck radius
+SKULL_C = (0.2, 0.0, 2.0)     # skull centre relative to the neck base
+SKULL_R = (1.7, 1.7, 1.6)     # skull half-extents (3.4 wide, top at z = 3.6)
+
+
+def _close_flip(bm):
+    """Recalculate normals, then flip every closed island whose signed volume is negative."""
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.faces.index_update()
+    seen = set(); flip = []
+    for f0 in bm.faces:
+        if f0.index in seen: continue
+        stack = [f0]; seen.add(f0.index); vol = 0; isl = []; c0 = f0.verts[0].co.copy()
+        while stack:
+            f = stack.pop(); isl.append(f); v = f.verts
+            for i in range(1, len(v) - 1):
+                vol += (v[0].co - c0).dot((v[i].co - c0).cross(v[i + 1].co - c0))
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g.index not in seen: seen.add(g.index); stack.append(g)
+        if vol < 0: flip += isl
+    if flip:
+        bmesh.ops.reverse_faces(bm, faces=flip)
+    return sum(1 for e in bm.edges if len(e.link_faces) != 2)
+
+
+def vpart(p, name, origin, build, sharp=50, matfn=None):
+    """Run build() (which uses p's primitives in coordinates LOCAL to `origin`) into a fresh mesh and turn the
+    result into a separate object `name` of p's collection, with its origin at `origin`."""
+    keep = (p.bm, p.mats, p.stack)
+    p.bm = bmesh.new(); p.mats = []; p.stack = [Matrix.Identity(4)]
+    try:
+        build()
+        bm, mats = p.bm, p.mats
+    finally:
+        p.bm, p.mats, p.stack = keep
+    nb = _close_flip(bm)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me); bm.free()
+    for mn in mats:
+        me.materials.append((matfn or VM)(mn))
+    me.set_sharp_from_angle(angle=R(sharp))
+    ob = bpy.data.objects.new(name, me)
+    p.col.objects.link(ob)
+    _weld_normals(ob)
+    ob.location = Vector(origin) + getattr(p, "off", Vector((0, 0, 0)))
+    zs = [v.co.z for v in me.vertices]
+    print(f"  {name}: tris={_tris(me)} open_edges={nb} z={min(zs):.2f}..{max(zs):.2f} mats({len(mats)})={mats}")
+    return ob
+
+
+def vhelmet(p, helmet="accent", visor="dark", skin="skin", goggles=False, head_r=1.78):
+    """Default rider head (helmet + visor or goggles), in coordinates local to the neck base."""
+    p.cyl(NECK_R, 0.9, (0, 0, -0.1), mat=skin, segs=8)
+    hc = Vector((0.25, 0, 1.95))
+    p.ball(head_r, hc, mat=helmet, scale=(1.08, 1.0, 0.97), sub=2)
+    if goggles:
+        p.box((0.7, head_r * 1.7, head_r * 0.55), hc + Vector((head_r * 0.82, 0, -head_r * 0.15)), mat=visor, bevel=0.2, c=True)
+        p.box((0.5, head_r * 1.3, head_r * 0.5), hc + Vector((head_r * 0.8, 0, -head_r * 0.62)), mat=skin, bevel=0.15, c=True)
+    else:
+        p.box((0.8, head_r * 1.55, head_r * 0.75), hc + Vector((head_r * 0.78, 0, -head_r * 0.12)), mat=visor, bevel=0.25, c=True)
+
+
+def rider(p, hip, neck, hands, feet, jacket="paint", pants="dark", skin="skin", helmet="accent", visor="dark",
+          knee=None, elbow_out=0.9, goggles=False, shoe="dark"):
+    """Seated toy character like figure(), but the head is a SEPARATE object '<vid>_pilot_head' whose origin is the
+    neck base (neck[0], 0, neck[1]); the body keeps torso / arms / legs and a neck stub reaching that point."""
+    hx, hz = hip; nx, nz = neck
+    mx, mz = (hx + nx) / 2 - 0.15, (hz + nz) / 2
+    p.tube([(hx, 0, hz - 0.4), (mx, 0, mz), (nx, 0, nz - 0.9), (nx, 0, nz)], [1.75, 1.8, 2.1, 1.2], mat=jacket, segs=8, flat=0.68)
+    p.ball(1.0, (hx + 0.2, 0, hz - 0.3), mat=pants, scale=(1.7, 2.0, 1.2), sub=1)
+    for i, sy in enumerate((1, -1)):
+        sh = Vector((nx - 0.1, sy * 1.95, nz - 1.0))
+        hd = Vector(hands[i])
+        el = (sh + hd) / 2 + Vector((-0.3, sy * elbow_out, -0.8))
+        p.tube([sh, el, hd], [0.75, 0.62, 0.5], mat=jacket, segs=6)
+        p.ball(0.62, hd, mat=skin, sub=1)
+        ft = Vector(feet[i])
+        kn = Vector((knee[0], sy * 1.5, knee[1])) if knee else Vector(((hx + ft.x) / 2 + 1.4, sy * 1.5, hz + 0.5))
+        p.tube([(hx + 0.3, sy * 1.0, hz - 0.2), kn, ft + Vector((0, 0, 0.7))], [0.95, 0.8, 0.6], mat=pants, segs=6)
+        p.box((1.9, 1.0, 0.8), ft + Vector((0.35, 0, -0.1)), mat=shoe, bevel=0.25)
+    p.cyl(0.62, 0.5, (nx, 0, nz - 0.45), mat=skin, segs=8)          # neck stub, top at the neck point
+    return vpart(p, p.vid + "_pilot_head", (nx, 0, nz), lambda: vhelmet(p, helmet, visor, skin, goggles))

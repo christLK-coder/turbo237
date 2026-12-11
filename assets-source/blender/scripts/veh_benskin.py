@@ -85,10 +85,10 @@ def build():
     p.box((0.5, 1.5, 0.9), (-9.8, 0, 5.5), mat="light_rear", bevel=0.2)
     p.box((0.2, 2.3, 1.4), (-9.5, 0, 3.7), rot=(0, R(-14), 0), mat="rim")
 
-    # ---------- rider ----------
-    figure(p, hip=(-2.4, 8.1), neck=(-0.9, 12.5), hands=[(3.4, 2.85, 10.4), (3.4, -2.85, 10.4)],
+    # ---------- rider (head = separate object "pilot_head", origin at the neck base) ----------
+    rider(p, hip=(-2.4, 8.1), neck=(-0.9, 12.5), hands=[(3.4, 2.85, 10.4), (3.4, -2.85, 10.4)],
            feet=[(0.0, 2.3, 2.4), (0.0, -2.3, 2.4)], knee=(1.2, 7.3), jacket=P, pants="dark", helmet="accent",
-           head_r=1.85, elbow_out=1.0)
+           elbow_out=1.0)
 
     # ---------- wheels ----------
     kw = dict(segs=14, both=True, rimr=0.72, capr=0.24, dish=0.5, cap="chrome", spoke2="dark")

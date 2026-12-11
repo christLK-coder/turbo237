@@ -8,14 +8,34 @@
             [750, 950], [520, 1450], [0, 1560], [-520, 1250], [-650, 650], [-420, 170]]
     },
     {
-      name: 'Ovale du Mfoundi', width: 200,
+      name: 'Ovale du Mfoundi', width: 200,          // ville rapide : presque plat, grandes courbes
+      relief: [14, 2, 0.4, 1, 0], ramps: [[0.09, 8], [0.59, 7]],
       pts: [[0, 0], [1100, 0], [1700, 250], [1800, 700], [1500, 1100], [1100, 1250], [0, 1250],
             [-600, 1050], [-750, 600], [-550, 180]]
     },
     {
-      name: 'Serpent du Mont Fébé', width: 150,
+      name: 'Serpent du Mont Fébé', width: 150,      // montagne : fortes pentes, épingles
+      relief: [82, 2, 1.1, 3, -0.6], ramps: [[0.11, 6]],
       pts: [[0, 0], [800, -60], [1400, 200], [1550, 700], [1200, 1050], [800, 850], [450, 1150],
             [600, 1600], [100, 1900], [-450, 1650], [-500, 1100], [-150, 800], [-550, 450], [-400, 100]]
+    },
+    {
+      name: 'Corniche de Kribi', width: 180,         // littoral : long, sablonneux, la mer d'un côté
+      relief: [9, 2, 0.3, 3, 1.2], ramps: [[0.09, 8], [0.26, 7]],
+      pts: [[0, 0], [700, -150], [1500, -50], [2300, -250], [3000, 0], [3300, 600], [2900, 1100], [2200, 950],
+            [1600, 1250], [900, 1050], [300, 1350], [-400, 1100], [-600, 500], [-350, 120]]
+    },
+    {
+      name: 'Forêt de Mbalmayo', width: 150,         // jungle : étroit, sinueux, vallonné
+      relief: [58, 3, 0.2, 5, 1.7], ramps: [[0.955, 6]],
+      pts: [[0, 0], [600, -200], [1200, 100], [1500, 700], [2100, 900], [2500, 1500], [2000, 2000], [1400, 1700],
+            [900, 2100], [300, 1800], [500, 1200], [0, 900], [-500, 1200], [-900, 700], [-500, 300]]
+    },
+    {
+      name: 'Bastos by Night', width: 190,           // ville de nuit : large, rapide, lampadaires
+      relief: [30, 2, 2.1, 3, 0.4], ramps: [[0.2, 8]],
+      pts: [[0, 0], [1000, 0], [1800, -300], [2500, 100], [2600, 800], [2000, 1200], [1300, 900], [700, 1300],
+            [900, 1900], [200, 2200], [-500, 1800], [-300, 1100], [-800, 600], [-500, 100]]
     }
   ];
 
@@ -74,13 +94,14 @@
     }
 
     // relief : vallons doux et périodiques (se referment sur le tour), toujours >= 0
-    const height = new Float32Array(N);
+    const height = new Float32Array(N), RL = def.relief || [48, 2, 0.7, 3, -1.3];
     for (let i = 0; i < N; i++) {
       const u = i / N * Math.PI * 2;
       // grandes collines lentes : on VOIT la route monter/descendre devant soi, sans succession rapide
       // de bosses (qui faisait tanguer l'image). Toujours >= 0, se referme sur le tour.
-      const h = Math.sin(u * 2 + 0.7) * 0.6 + Math.sin(u * 3 - 1.3) * 0.4;
-      height[i] = (h + 1) * 48;   // ~0..96
+      // def.relief = [amplitude, fréquence 1, phase 1, fréquence 2, phase 2] (fréquences entières : tour fermé)
+      const h = Math.sin(u * RL[1] + RL[2]) * 0.6 + Math.sin(u * RL[3] + RL[4]) * 0.4;
+      height[i] = (h + 1) * RL[0];   // pilote : ~0..96
     }
 
     // arbres décoratifs (pseudo-aléatoire déterministe)

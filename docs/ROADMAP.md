@@ -114,14 +114,14 @@ matériau `paint` = couleur du joueur), chargés par `bakePremium` dans `vehicle
 secours si un fichier manque. Stats et rayons de collision inchangés. Planche de contrôle : `scripts/planche-vehicules.js`.
 Reste : suspension/inclinaison animées, détail des jantes, validation utilisateur.
 
-### Phase D — Pilotes / personnages
+### Phase D — Pilotes / personnages 🟡 FAIT — en attente de validation
 **Objectif** : donner un visage au jeu, comme les personnages de BBR.
 - Avatars de pilotes stylisés (bustes/figures) à choisir, avec une pincée d'identité camerounaise
   et d'humour. Affichés au garage, en vignette HUD et sur les véhicules ouverts (benskin, buggy).
 **Validation** : sélection de pilote fonctionnelle, lisible, fun.
 **État (2026-12-11)** : 8 pilotes (`public/pilots.js`), choix à l'accueil et au salon, synchronisé par le serveur (`pilot`),
-vignette HUD, portraits dans le salon et les résultats. Cosmétique uniquement. Portraits emoji provisoires tant que les
-modèles Blender (`public/models/pilots/`) ne sont pas livrés ; tête 3D sur benskin/buggy prête côté code.
+vignette HUD, portraits dans le salon et les résultats. Cosmétique uniquement. Modèles Blender livrés (`public/models/pilots/`) : portraits rendus depuis la 3D, tête du pilote choisie sur benskin et buggy
+(nœud `pilot_head`). Planche de contrôle : `scripts/planche-pilotes.js`.
 
 ### Phase E — Son & musique 🟡 FAIT — en attente de validation à l'oreille
 **Objectif** : ambiance sonore complète et agréable.
@@ -134,7 +134,7 @@ foule près de la ligne, acclamation à chaque tour, souffle au décollage d'un 
 (`scripts/test-musique.js`) : ≈ −37 dBFS moyen / −18 dBFS crête aux réglages par défaut, −6 dBFS crête tout à fond.
 **Non vérifié à l'oreille** : la qualité musicale et le dosage restent à valider par l'utilisateur.
 
-### Phase F — Variété & longueur des circuits (généralisation)
+### Phase F — Variété & longueur des circuits (généralisation) 🟡 EN PARTIE — 6 circuits, pas encore de ponts/tunnels/raccourcis
 **Objectif** : des circuits longs, variés, au bon rythme — pas juste longs.
 - Généraliser textures + relief + décor GLB aux autres circuits (Ovale du Mfoundi, Serpent du
   Mont Fébé) avec **identités distinctes** (ville rapide ; montagne à épingles/vues).
@@ -142,6 +142,11 @@ foule près de la ligne, acclamation à chaque tour, souffle au décollage d'un 
   hauteur, raccourcis équilibrés** (gestion explicite altitude/niveaux pour éviter collisions fantômes).
 - Allonger et rythmer (enchaînements virages rapides / épingles / sauts).
 **Validation** : chaque circuit a une identité claire et un bon rythme ; aucune régression réseau.
+**État (2026-12-11)** : 6 circuits, chacun avec son thème (`THEMES` dans `environment.js`), son relief (`relief` dans `tracks.js`)
+et ses tremplins : Mvog-Ada (pilote), Ovale du Mfoundi (ville, midi, plat), Mont Fébé (montagne, matin, fortes pentes),
+Corniche de Kribi (sable, océan, cocotiers), Forêt de Mbalmayo (jungle), Bastos by Night (nuit, étoiles, halos de lampadaires).
+Nouvelles zones `plage` et `jungle`. Vérifié : écart minimal entre portions de piste, sauts sur chaque circuit, rendu sans erreur.
+**Non fait** : ponts, tunnels, passages superposés et raccourcis (demandent une physique multi-niveaux) ; essai réseau réel.
 
 ### Phase G — IA adversaires + rubber-banding
 **Objectif** : jouable et fun même à peu de joueurs humains.

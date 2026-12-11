@@ -20,13 +20,43 @@ const THEMES = {
     hemi: [0xbfd9ff, 0xc99560, 1.5], fog: [520, 4300], exposure: 1.0, cloud: 0xa9a29c, sand: true,
     laterite: 0xd4592a, earth: 0xc79a6c
   },
+  1: { // Ovale du Mfoundi — centre-ville en plein midi : lumière franche, immeubles partout
+    zones: [[0.06, 'stade'], [0.3, 'carrefour'], [0.52, 'quartier'], [0.7, 'marche'], [0.94, 'quartier'], [1.01, 'stade']],
+    sky: { top: 0x1c6fe0, mid: 0x6fbcf5, hor: 0xe6f2f6 }, sunCol: 0xfff4dc, sunInt: 3.3, sunDir: [0.3, 0.85, 0.25],
+    hemi: [0xcfe6ff, 0xb39a78, 1.45], fog: [600, 4600], exposure: 1.0, cloud: 0xb9c2c9, sand: true, relief: 0.5,
+    laterite: 0xc9562a, earth: 0xc9a27a
+  },
+  2: { // Serpent du Mont Fébé — montagne au petit matin : brume fraîche, reliefs marqués, peu de constructions
+    zones: [[0.05, 'stade'], [0.2, 'residentiel'], [0.62, 'vert'], [0.74, 'residentiel'], [0.95, 'vert'], [1.01, 'stade']],
+    sky: { top: 0x3f86d6, mid: 0xa5d3ee, hor: 0xf3e6da }, sunCol: 0xffe9cf, sunInt: 2.9, sunDir: [-0.5, 0.45, 0.5],
+    hemi: [0xcfe4ff, 0x8fa07a, 1.4], fog: [340, 3300], exposure: 1.0, cloud: 0xc3c9cf, relief: 1.7,
+    laterite: 0xb9502a, earth: 0xb08a66
+  },
+  3: { // Corniche de Kribi — bord de mer : sable clair, cocotiers, océan turquoise
+    zones: [[0.05, 'stade'], [0.42, 'plage'], [0.55, 'marche'], [0.7, 'plage'], [0.84, 'residentiel'], [0.95, 'plage'], [1.01, 'stade']],
+    sky: { top: 0x1877e6, mid: 0x74caf7, hor: 0xdff5f2 }, sunCol: 0xfff1d0, sunInt: 3.4, sunDir: [0.4, 0.7, -0.45],
+    hemi: [0xcdeeff, 0xd9c08a, 1.55], fog: [650, 5200], exposure: 1.0, cloud: 0xc4cdd2, sand: true, relief: 0.35,
+    ground: 'sand', sea: { dir: [0, -1], col: 0x19a7c4 }, laterite: 0xe2c592, earth: 0xe6d2a6
+  },
+  4: { // Forêt de Mbalmayo — jungle : lumière verte tamisée, grands fromagers, brume proche
+    zones: [[0.04, 'stade'], [0.97, 'jungle'], [1.01, 'stade']],
+    sky: { top: 0x2f7fb8, mid: 0x8fc9c4, hor: 0xd6ead0 }, sunCol: 0xf4f7c8, sunInt: 2.7, sunDir: [0.35, 0.8, -0.3],
+    hemi: [0xc6ecd2, 0x5f7a4a, 1.45], fog: [260, 2600], exposure: 1.0, cloud: 0xb4c4bc, relief: 1.25,
+    laterite: 0xb5492a, earth: 0x9a7a55
+  },
+  5: { // Bastos by Night — la ville la nuit : clair de lune bleuté, lampadaires allumés, étoiles
+    zones: [[0.06, 'stade'], [0.28, 'quartier'], [0.42, 'carrefour'], [0.6, 'residentiel'], [0.8, 'quartier'], [0.94, 'carrefour'], [1.01, 'stade']],
+    sky: { top: 0x060b26, mid: 0x15255c, hor: 0x39407c }, sunCol: 0xa9c0ff, sunInt: 1.7, sunDir: [-0.4, 0.7, 0.35],
+    hemi: [0x6c86d8, 0x3a3358, 1.5], fog: [420, 3600], exposure: 1.0, cloud: 0x1c2450, night: true, relief: 0.7,
+    laterite: 0x8a4a3a, earth: 0x8a7868
+  },
   def: {
     zones: [[0.05, 'stade'], [0.95, 'vert'], [1.01, 'stade']],
     sky: { top: 0x2a78d2, mid: 0x86c5f2, hor: 0xeef0e0 }, sunCol: 0xfff6e0, sunInt: 2.5, sunDir: [0.45, 0.75, 0.3],
     hemi: [0xd5ebff, 0x8f7a55, 1.2], fog: [380, 4300], exposure: 1.0, cloud: 0x9fb0c2, laterite: 0xc0562a, earth: 0xb08a66
   }
 };
-const URBAN = { stade: 1, quartier: 1, carrefour: 1, marche: 1, residentiel: 0.8, vert: 0 };
+const URBAN = { stade: 1, quartier: 1, carrefour: 1, marche: 1, residentiel: 0.8, vert: 0, plage: 0.25, jungle: 0 };
 
 // ---------- Atlas des enseignes et panneaux (créé une fois) ----------
 const SHOPS = [
@@ -149,12 +179,18 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   // (tout de suite en campagne, après les façades en ville) et rejoint des collines proches. Purement visuel.
   const sstep = t => t * t * (3 - 2 * t);
   const RELIEF = TH.relief ?? 1;
+  let seaS = null;                                         // distance signée au rivage (> 0 = vers le large)
+  if (TH.sea) {
+    const [sx, sz] = TH.sea.dir; let off = -1e9; for (const q of T.pts) off = Math.max(off, q[0] * sx + q[1] * sz);
+    off += half + BARRIER + 60; seaS = (x, z) => x * sx + z * sz - off;
+  }
+  const seaDip = (x, z, h) => { if (!seaS) return h; const k = sstep(clamp(seaS(x, z) / 170, 0, 1)); return h * (1 - k) - 15 * k; };
   const groundAt = (x, z, nr) => {
     const d = nr.d, u = urban[nr.i];
     const base = Hh[nr.i] * clamp(1 - (d - (half + 160)) / 520, 0, 1);
     const rise = sstep(clamp((d - (half + lerp(BARRIER + 12, BARRIER + 190, u))) / 240, 0, 1)) * (1 - sstep(clamp((d - 860) / 230, 0, 1)));
     const n = noise2(x / 480 + 3.1, z / 480 + 7.7) * 0.62 + noise2(x / 190 + 11, z / 190 + 2) * 0.38;
-    return base + rise * Math.max(0, n * 1.7 - 0.38) * lerp(125, 70, u) * RELIEF;
+    return seaDip(x, z, base + rise * Math.max(0, n * 1.7 - 0.38) * lerp(125, 70, u) * RELIEF);
   };
   const groundH = (x, z) => groundAt(x, z, T.nearest(x, z));
   const wrap = i => ((i % N) + N) % N;
@@ -180,24 +216,37 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     const xs = axis(B.minX, B.maxX, cx), zs = axis(B.minY, B.maxY, cz), nx = xs.length, nz = zs.length;
     const pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), idx = [];
     // la texture porte la couleur ; les sommets ne font que la nuancer (frais / neutre / doré)
-    const c = new THREE.Color(), cA = new THREE.Color(0.8, 0.93, 0.9), cB = new THREE.Color(1.04, 1.04, 1.0), cC = new THREE.Color(1.22, 1.14, 0.74);
+    const SANDY = TH.ground === 'sand';
+    const c = new THREE.Color(), cA = SANDY ? new THREE.Color(0.9, 0.9, 0.88) : new THREE.Color(0.8, 0.93, 0.9), cB = SANDY ? new THREE.Color(1.03, 1.02, 0.98) : new THREE.Color(1.04, 1.04, 1.0), cC = SANDY ? new THREE.Color(1.1, 1.05, 0.9) : new THREE.Color(1.22, 1.14, 0.74);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const x = xs[i], z = zs[j], k = j * nx + i;
-      let y = 0;
+      let y = seaDip(x, z, 0);
       if (x > B.minX - M && x < B.maxX + M && z > B.minY - M && z < B.maxY + M) {
         const nr = T.nearest(x, z);
         y = groundAt(x, z, nr) - 0.9 * clamp(1 - (nr.d - half) / 40, 0, 1);   // léger retrait sous la route
       }
       pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; uv[k * 2] = x / 130; uv[k * 2 + 1] = z / 130;
       const n1 = noise2(x / 300, z / 300), n2 = noise2(x / 110 + 9, z / 110 + 4);
-      c.copy(cA).lerp(cB, clamp(n1 * 1.5 - 0.1, 0, 1)).lerp(cC, clamp(n2 * 2.2 - 1.15 + y / 260, 0, 1) * 0.85); c.toArray(col, k * 3);
+      c.copy(cA).lerp(cB, clamp(n1 * 1.5 - 0.1, 0, 1)).lerp(cC, clamp(n2 * 2.2 - 1.15 + y / 260, 0, 1) * 0.85);
+      if (y < -1) c.multiplyScalar(lerp(1, 0.62, clamp(-y / 9, 0, 1)));          // sable mouillé puis fond marin
+      c.toArray(col, k * 3);
     }
     for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + nx; idx.push(a, b, a + 1, a + 1, b, b + 1); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals();
-    const ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: grassTex(aniso, Q.tex), vertexColors: true }));
+    const ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: SANDY ? sandTex(aniso, Q.tex) : grassTex(aniso, Q.tex), vertexColors: true }));
     ground.receiveShadow = true; scene.add(ground);
+    if (TH.sea) {                                          // océan : grand plan translucide + frange d'écume au rivage
+      const [sx, sz] = TH.sea.dir, ang = Math.atan2(sz, sx), W = far * 2.4;
+      const mk = (w, d0, col, op, y) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, W), new THREE.MeshLambertMaterial({ color: col, transparent: op < 1, opacity: op, depthWrite: op >= 1 }));
+        m.rotation.set(-Math.PI / 2, 0, -ang); const mid = d0 + w / 2;
+        const o = seaS(0, 0); m.position.set(sx * (mid - o), y, sz * (mid - o)); m.renderOrder = 0.5; scene.add(m); return m;
+      };
+      mk(far * 1.2, 30, TH.sea.col, 0.86, -3.2);
+      mk(26, 46, 0xffffff, 0.5, -3.1);
+    }
   }
 
   // ruban continu à sommets partagés : fn(i, c) -> [latéral, r, g, b, alpha]
@@ -349,12 +398,15 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     return true;
   }
   // pose un modèle ; ang = direction (repère du jeu) vers laquelle regarde sa façade
+  const lamps = [];
   function place(key, x, z, ang, o = {}) {
+    if (seaS && seaS(x, z) > (key === 'hill' ? -400 : -14)) return null;
     const v = o.v ?? Math.floor(R() * (Q.tier === 'low' ? Math.min(2, CAT[key].length) : CAT[key].length)), mdl = getModel(key, v), s = o.s || 1, r = (o.r ?? mdl.rad ?? 6) * s;
     if (!o.force && !free(x, z, r, o.minTrack ?? half + BARRIER + 4 + Math.min(r, 20))) return null;
     let gy = groundH(x, z);
     if (r > 12 && !VEG.has(key) && !o.ghost) { const q = r * 0.55; gy = Math.min(gy, groundH(x + q, z + q), groundH(x - q, z + q), groundH(x + q, z - q), groundH(x - q, z - q)); }
     const it = { x, z, y: gy, ry: -ang, s, sx: o.sx, sy: o.sy, sz: o.sz, color: o.color, shade: o.shade };
+    if (key === 'lamp') lamps.push([x, gy, z, ang]);
     const id = key + '#' + v; if (!lists.has(id)) lists.set(id, []); lists.get(id).push(it);
     if (!o.ghost) { const ck = cellKey(x, z); if (!occ.has(ck)) occ.set(ck, []); occ.get(ck).push([x, z, r]); }
     if (mdl.signs) {
@@ -417,13 +469,15 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   const BUILD = {
     quartier: ['boutique', 'boutique', 'imm3', 'house', 'imm4', 'boutique', 'imm3'], carrefour: ['boutique', 'imm3', 'imm4', 'boutique'],
     marche: ['boutique', 'house', 'boutique', 'mango'], residentiel: ['house', 'house', 'mango', 'house', 'banana'], stade: ['billboard', 'imm3', 'billboard'],
-    vert: ['palm', 'coco', 'banana', 'fromager', 'mango', 'flamboyant', 'palm']
+    vert: ['palm', 'coco', 'banana', 'fromager', 'mango', 'flamboyant', 'palm'],
+    plage: ['coco', 'coco', 'palm', 'coco', 'house', 'coco', 'palm'], jungle: ['fromager', 'fromager', 'banana', 'palm', 'mango', 'fromager', 'flamboyant', 'banana']
   };
   const FRONT = {
     quartier: ['person', 'vendor', 'callbox', 'parasol', 'moto', 'taxi', 'car', 'cart', 'pole', 'bush', 'person', 'vendor', 'minibus'],
     carrefour: ['taxi', 'taxi', 'moto', 'moto', 'minibus', 'person', 'vendor', 'callbox', 'taxi'],
     marche: ['stall', 'stall', 'parasol', 'vendor', 'person', 'cart', 'stall', 'parasol'],
-    residentiel: ['wall'], stade: ['flag'], vert: ['bush', 'rock', 'banana', 'bush', 'bush']
+    residentiel: ['wall'], stade: ['flag'], vert: ['bush', 'rock', 'banana', 'bush', 'bush'],
+    plage: ['parasol', 'parasol', 'person', 'vendor', 'stall', 'cart', 'parasol', 'bush', 'person'], jungle: ['bush', 'banana', 'rock', 'bush', 'banana', 'bush']
   };
   const spec = (key, z) => {
     if (VEG.has(key) || key === 'rock') return { key, ang: 'rand', s: 0.8 + R() * 0.5, gap: (key === 'bush' || key === 'rock' ? 26 + R() * 40 : 44 + R() * 50) / D, shade: vegShade() };
@@ -475,6 +529,20 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     }
   }
 
+  // --- nuit : halos des lampadaires et étoiles ---
+  if (TH.night) {
+    const dot = canvasTex(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,236,170,1)'); g.addColorStop(0.25, 'rgba(255,214,120,.55)'); g.addColorStop(1, 'rgba(255,200,90,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
+    let lh = 30; try { const g = getModel('lamp', 0).fixed; g.computeBoundingBox(); lh = g.boundingBox.max.y * 0.95; } catch {}
+    const lp = []; for (const [x, y, z, ang] of lamps) lp.push(x + Math.cos(ang) * 5, y + lh, z + Math.sin(ang) * 5);
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+    const halo = new THREE.Points(lg, new THREE.PointsMaterial({ map: dot, size: 46, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    halo.frustumCulled = false; scene.add(halo);
+    const sp = []; for (let k = 0; k < 500; k++) { const a = R() * TAU, e = 0.08 + R() * 1.4, r = 4800; sp.push(cx + Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, cz + Math.sin(a) * Math.cos(e) * r); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+    const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 2.2, sizeAttenuation: false, fog: false, depthWrite: false }));
+    stars.frustumCulled = false; scene.add(stars);
+  }
+
   // --- lointains : collines de Yaoundé, silhouette du centre-ville, nuages ---
   {
     const n = 30;
@@ -486,6 +554,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     for (const a0 of [0.9, 3.6]) for (let k = 0; k < 9; k++) {
       const a = a0 + (k - 4) * 0.045, rad = ext / 2 + 1000 + R() * 160, w = 50 + R() * 60, h = 130 + R() * 300 * (k % 3 === 1 ? 1 : 0.5);
       const tx = cx + Math.cos(a) * rad, tz = cz + Math.sin(a) * rad, ry = R() * 3, tc = pick([0xc9d6df, 0xb7c4cf, 0xd9dfe4, 0xa9bccb, 0xe3d9c6]);
+      if (seaS && seaS(tx, tz) > -400) continue;
       tk.box(w, h, w, tc, tx, h / 2, tz, { ry, top: 0xe8eef2 });
       for (let y = 22; y < h - 8; y += 20) tk.box(w + 1.5, 7, w + 1.5, 0x5f7890, tx, y, tz, { ry, ao: 0 });      // bandeaux vitrés
       if (h > 200) { tk.box(w * 0.6, 30, w * 0.6, tc, tx, h + 15, tz, { ry }); tk.cyl(1.2, 1.2, 46, 0xd0d6da, tx, h + 52, tz, 4); }

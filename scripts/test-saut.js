@@ -11,8 +11,9 @@ const { chromium } = require('playwright-core'); const { spawn } = require('chil
     page.on('pageerror', e => errors.push('PAGEERROR ' + e.message));
     await page.goto(`http://localhost:${PORT}/?q=medium`);
     await page.fill('#name', 'Test'); await page.click('#joinBtn'); await page.waitForSelector('#s-lobby:not(.hidden)');
-    await page.waitForTimeout(2000); await page.click('#startBtn'); await page.waitForFunction(() => window.race && window.race.started, null, { timeout: 30000 });
-    for (const [ri, name] of [[0, 'tremplin1'], [1, 'tremplin2']]) {
+    await page.waitForTimeout(2000); const TID = process.argv[4] || '0'; await page.selectOption('#selTrack', TID); await page.waitForTimeout(400); await page.click('#startBtn'); await page.waitForFunction(() => window.race && window.race.started, null, { timeout: 30000 });
+    const NR = await page.evaluate(() => window.race.track.ramps.length);
+    for (const [ri, name] of Array.from({ length: NR }, (_, k) => [k, 'c' + TID + '_tremplin' + (k + 1)])) {
       const res = await page.evaluate(async ri => {
         const r = window.race, T = r.track, me = r.me, rp = T.ramps[ri], N = T.N;
         const i = ((rp.i0 - 22) % N + N) % N, p = T.pts[i], d = T.dir[i];

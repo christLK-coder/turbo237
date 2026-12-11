@@ -28,10 +28,10 @@ def build():
     p.tube([(3.2, 0, 6.6), (1.7, 0, 7.5)], 0.2, mat="dark", segs=4)
     p.cyl(1.05, 0.3, (1.6, 0, 7.55), rot=(0, R(60), 0), mat="dark", segs=8, c=True)
 
-    # ---------- driver ----------
-    figure(p, hip=(-2.3, 5.1), neck=(-2.9, 9.5), hands=[(1.35, 0.95, 7.7), (1.35, -0.95, 7.7)],
+    # ---------- driver (head = separate object "pilot_head", origin at the neck base) ----------
+    rider(p, hip=(-2.3, 5.1), neck=(-2.9, 9.5), hands=[(1.35, 0.95, 7.7), (1.35, -0.95, 7.7)],
            feet=[(2.3, 1.1, 4.6), (2.3, -1.1, 4.6)], knee=(1.0, 6.1), jacket="accent", pants="dark", helmet="paint",
-           goggles=True, head_r=1.7, elbow_out=0.7)
+           goggles=True, elbow_out=0.7)
 
     # ---------- roll cage (bright tube) ----------
     C = "chrome"
