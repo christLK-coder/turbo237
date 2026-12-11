@@ -76,8 +76,10 @@
     const height = new Float32Array(N);
     for (let i = 0; i < N; i++) {
       const u = i / N * Math.PI * 2;
-      const h = Math.sin(u * 2 + 0.7) * 0.5 + Math.sin(u * 3 - 1.3) * 0.28 + Math.sin(u * 5 + 2.1) * 0.16 + Math.sin(u * 8 - 0.5) * 0.1;
-      height[i] = (h + 1) * 36;   // ~0..72 : vallons fréquents + bosses marquées
+      // grandes collines lentes : on VOIT la route monter/descendre devant soi, sans succession rapide
+      // de bosses (qui faisait tanguer l'image). Toujours >= 0, se referme sur le tour.
+      const h = Math.sin(u * 2 + 0.7) * 0.6 + Math.sin(u * 3 - 1.3) * 0.4;
+      height[i] = (h + 1) * 48;   // ~0..96
     }
 
     // arbres décoratifs (pseudo-aléatoire déterministe)

@@ -36,6 +36,15 @@ let ws, myId = null, COLORS = [], lobby = null, phase = 'join';
 let myVehicle = +(localStorage.getItem('t237_vehicle') || 0);
 let audio = null;
 
+// ================= RÉGLAGES JOUEUR =================
+// volume (0..1) et mode « confort visuel » (caméra stable, sans effets de vitesse) — mémorisés sur l'appareil
+const SET = { vol: 0.5, muted: false, comfort: true };
+try { Object.assign(SET, JSON.parse(localStorage.getItem('t237_set') || '{}')); } catch {}
+const saveSet = () => { try { localStorage.setItem('t237_set', JSON.stringify(SET)); } catch {} };
+const applyVolume = () => { if (audio) audio.volume(SET.muted ? 0 : SET.vol); const b = $('muteBtn'); if (b) b.textContent = SET.muted || SET.vol === 0 ? '🔇' : '🔊'; };
+
+
+
 // ================= APERÇU DU VÉHICULE (écran d'accueil) =================
 const preview = (() => {
   const cv = $('preview');
@@ -136,6 +145,13 @@ $('selTrack').onchange = () => send({ t: 'cfg', trackId: +$('selTrack').value })
 $('selLaps').onchange = () => send({ t: 'cfg', laps: +$('selLaps').value });
 $('selVehicle').onchange = () => { myVehicle = +$('selVehicle').value; localStorage.setItem('t237_vehicle', myVehicle); send({ t: 'vehicle', vehicle: myVehicle }); };
 $('startBtn').onclick = () => send({ t: 'start' });
+$('vol').value = Math.round(SET.vol * 100);
+$('vol').oninput = () => { SET.vol = +$('vol').value / 100; SET.muted = false; saveSet(); applyVolume(); };
+$('comfort').checked = SET.comfort;
+$('comfort').onchange = () => { SET.comfort = $('comfort').checked; saveSet(); };
+$('muteBtn').onclick = () => { SET.muted = !SET.muted; saveSet(); applyVolume(); };
+addEventListener('keydown', e => { if (e.code === 'KeyM' && document.activeElement.tagName !== 'INPUT') $('muteBtn').click(); });
+applyVolume();
 $('resBtn').onclick = () => { show('s-lobby'); };
 
 function renderLobby() {
@@ -159,16 +175,16 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 // ================= AUDIO =================
 function makeAudio() {
   let ctx; try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; }
-  const master = ctx.createGain(); master.gain.value = 0.45; master.connect(ctx.destination);
-  // moteur : ronronnement doux et rond (référence Beach Buggy), boîte à 4 rapports discrète
-  const osc = ctx.createOscillator(); osc.type = 'triangle'; osc.frequency.value = 60;
-  const osc2 = ctx.createOscillator(); osc2.type = 'sawtooth'; osc2.frequency.value = 30;
-  const osc3 = ctx.createOscillator(); osc3.type = 'sine'; osc3.frequency.value = 120;
-  const shaper = ctx.createWaveShaper();
-  { const n = 128, curve = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; curve[i] = Math.tanh(x * 1.4); } shaper.curve = curve; }
-  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500;
+  const master = ctx.createGain(); master.gain.value = SET.muted ? 0 : SET.vol * 0.6; master.connect(ctx.destination);
+  // moteur : ronronnement grave et rond (référence Beach Buggy). Uniquement des ondes douces
+  // (triangle + sinus), filtre passe-bas fermé, niveau bas : il accompagne, il ne couvre rien.
+  const osc = ctx.createOscillator(); osc.type = 'triangle'; osc.frequency.value = 55;
+  const osc2 = ctx.createOscillator(); osc2.type = 'sine'; osc2.frequency.value = 27;       // sous-grave
+  const osc3 = ctx.createOscillator(); osc3.type = 'sine'; osc3.frequency.value = 110;
+  const g3 = ctx.createGain(); g3.gain.value = 0.25;                                        // harmonique discrète
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; lp.Q.value = 0.3;
   const eg = ctx.createGain(); eg.gain.value = 0;
-  osc.connect(shaper); osc2.connect(shaper); osc3.connect(shaper); shaper.connect(lp); lp.connect(eg); eg.connect(master);
+  osc.connect(lp); osc2.connect(lp); osc3.connect(g3); g3.connect(lp); lp.connect(eg); eg.connect(master);
   osc.start(); osc2.start(); osc3.start();
   // bruit blanc partagé + boucles filtrées (drift, vent, frottement barrière)
   const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -181,7 +197,7 @@ function makeAudio() {
     return { f, g };
   };
   const drift = loopNoise('bandpass', 900, 0.7);
-  const wind = loopNoise('highpass', 2600);
+  const wind = loopNoise('bandpass', 520, 0.4);          // souffle grave (un sifflement aigu fatigue vite)
   const scr = loopNoise('bandpass', 1700, 1.2);
   const burst = (freq, dur, vol, type = 'bandpass') => {
     const s = ctx.createBufferSource(); s.buffer = buf;
@@ -190,7 +206,7 @@ function makeAudio() {
     s.connect(f); f.connect(g); g.connect(master); s.start(); s.stop(ctx.currentTime + dur);
   };
   const beep = (freq, dur, vol = 0.3) => {
-    const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = freq;
+    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = freq;
     const g = ctx.createGain(); g.gain.setValueAtTime(vol, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
     o.connect(g); g.connect(master); o.start(); o.stop(ctx.currentTime + dur);
   };
@@ -203,16 +219,17 @@ function makeAudio() {
   };
   return {
     resume: () => ctx.resume(),
+    volume(v) { master.gain.setTargetAtTime(v * 0.6, ctx.currentTime, 0.05); },
     engine(speed, turbo, on) {
       const t = ctx.currentTime, sp = Math.abs(speed);
       // le régime monte puis retombe doucement à chaque rapport
       const norm = clamp(sp / 520, 0, 1.3);
       const g = Math.min(3, Math.floor(norm * 4)), within = clamp(norm * 4 - g, 0, 1);
-      const f = 46 + g * 12 + within * 70 + (turbo ? 40 : 0);
-      osc.frequency.setTargetAtTime(f, t, 0.07); osc2.frequency.setTargetAtTime(f / 2, t, 0.07); osc3.frequency.setTargetAtTime(f * 2, t, 0.07);
-      lp.frequency.setTargetAtTime(260 + sp * 1.8 + (turbo ? 400 : 0), t, 0.09);
-      eg.gain.setTargetAtTime(on ? 0.1 + sp / 3800 : 0, t, 0.1);
-      wind.g.gain.setTargetAtTime(Math.pow(clamp(sp / 640, 0, 1), 2) * 0.12, t, 0.2);
+      const f = 44 + g * 7 + within * 30 + (turbo ? 14 : 0);          // plage étroite : pas de montée stridente
+      osc.frequency.setTargetAtTime(f, t, 0.12); osc2.frequency.setTargetAtTime(f / 2, t, 0.12); osc3.frequency.setTargetAtTime(f * 2, t, 0.12);
+      lp.frequency.setTargetAtTime(200 + sp * 0.55 + (turbo ? 120 : 0), t, 0.15);
+      eg.gain.setTargetAtTime(on ? 0.07 + sp / 9000 : 0, t, 0.15);
+      wind.g.gain.setTargetAtTime(Math.pow(clamp(sp / 640, 0, 1), 2) * 0.05, t, 0.3);
     },
     slide(v, sp = 300) { drift.g.gain.setTargetAtTime(v, ctx.currentTime, 0.05); drift.f.frequency.setTargetAtTime(600 + sp, ctx.currentTime, 0.1); },
     scrape(v) { scr.g.gain.setTargetAtTime(v, ctx.currentTime, 0.04); },
@@ -478,8 +495,13 @@ class Race {
   // hauteur de la piste à un index donné (relief)
   heightAt(idx) {
     const H = this.track.height; if (!H) return 0;
-    const N = this.track.N, i = ((Math.round(idx) % N) + N) % N;
-    return H[i];
+    const N = this.track.N, f = ((idx % N) + N) % N, i = Math.floor(f), t = f - i;
+    return H[i] + (H[(i + 1) % N] - H[i]) * t;      // interpolée : pas de « marches » entre deux points de piste
+  }
+  // hauteur exacte de la piste sous un point (x, y) proche du point d'indice idx
+  heightXY(x, y, idx) {
+    const T = this.track, p = T.pts[idx], d = T.dir[idx];
+    return this.heightAt(idx + clamp(((x - p[0]) * d[0] + (y - p[1]) * d[1]) / (T.L / T.N), -1, 1));
   }
 
   makeSpeedLines() {
@@ -987,7 +1009,7 @@ class Race {
     for (const c of this.cars.values()) {
       const m = c.mesh;
       const cIdx = c.id === myId ? (this.me ? this.me.idx : 0) : (((Math.round(c.prog) % Ntrk) + Ntrk) % Ntrk);
-      c.dispY = lerp(c.dispY || 0, this.heightAt(cIdx), 1 - Math.exp(-10 * frame));
+      c.dispY = c.id === myId && this.me ? this.heightXY(c.x, c.y, cIdx) : lerp(c.dispY || 0, this.heightAt(c.prog), 1 - Math.exp(-14 * frame));
       let yy = c.dispY;
       if (c.joltT > 0) { c.joltT -= frame; yy += Math.abs(Math.sin(c.joltT * 28)) * c.joltT * 4; }
       m.position.set(c.x, yy, c.y);
@@ -1008,23 +1030,34 @@ class Race {
       const sp = Math.hypot(me.vx, me.vy);
       const spF = clamp(sp / 430, 0, 1.5);
       const boost = me.turboT > 0;
-      const mh = this.heightAt(me.idx);
-      const dist = 52 + sp * 0.05, h = 23 + sp * 0.016 - (boost ? 4 : 0) + mh;
-      const tx = me.x - fx * dist, tz = me.y - fy * dist;
-      const k = 1 - Math.exp(-7 * frame);
-      this.camPos.x = lerp(this.camPos.x, tx, k); this.camPos.y = lerp(this.camPos.y, h, k); this.camPos.z = lerp(this.camPos.z, tz, k);
-      const lookAside = (me.steerVis || 0) * clamp(sp / 300, 0, 1) * (me.drifting ? 12 : 6);
+      // CONFORT : l'horizon doit rester calme. La voiture suit la piste au plus près, mais la caméra ne
+      // prend le relief qu'à travers un filtre lent (elle « glisse » au-dessus des vallons au lieu de tanguer),
+      // le champ de vision reste fixe et la caméra ne s'incline pas.
+      const cf = SET.comfort;
+      const mh = this.heightXY(me.x, me.y, me.idx);
+      const dist = 52 + sp * (cf ? 0.03 : 0.05), tx = me.x - fx * dist, tz = me.y - fy * dist;
+      const k = 1 - Math.exp(-7 * frame), ky = 1 - Math.exp(-(cf ? 2.2 : 5) * frame);
+      if (this.camH == null) { this.camH = mh; this.lookH = mh; }
+      // hauteur du sol sous la caméra (derrière la voiture) : évite de passer sous la piste au sommet d'une côte
+      const back = this.heightAt(me.idx - dist / (this.track.L / this.track.N));
+      this.camH = lerp(this.camH, Math.max(mh, back), ky); this.lookH = lerp(this.lookH, mh, ky);
+      const h = 23 + sp * (cf ? 0.008 : 0.016) - (boost && !cf ? 4 : 0);
+      this.camPos.x = lerp(this.camPos.x, tx, k); this.camPos.z = lerp(this.camPos.z, tz, k);
+      this.camPos.y = Math.max(this.camH + h, back + 9, mh + 9);
+      const lookAside = cf ? 0 : (me.steerVis || 0) * clamp(sp / 300, 0, 1) * (me.drifting ? 12 : 6);
       this.camLook.x = lerp(this.camLook.x, me.x + fx * 34 - fy * lookAside, k * 1.5);
-      this.camLook.y = lerp(this.camLook.y, mh + 6, k * 1.5);
+      this.camLook.y = this.lookH + 6;
       this.camLook.z = lerp(this.camLook.z, me.y + fy * 34 + fx * lookAside, k * 1.5);
-      if (this.shake > 0) { this.shake -= frame; const s = this.shake * 5; this.camPos.x += (Math.random() - .5) * s; this.camPos.y += (Math.random() - .5) * s * 0.7; }
       this.camera.position.copy(this.camPos);
+      if (this.shake > 0) { this.shake -= frame; const sh = cf ? 0 : this.shake * 5; /* aucune secousse en mode confort */ this.camera.position.x += (Math.random() - .5) * sh; this.camera.position.y += (Math.random() - .5) * sh * 0.7; }
       this.camera.lookAt(this.camLook);
-      this.camBank = lerp(this.camBank || 0, clamp(-(me.steerVis || 0) * spF * 0.022 - (me.vl || 0) * 0.00008, -0.04, 0.04), 1 - Math.exp(-3 * frame));
-      this.camera.rotateZ(this.camBank);
-      this.camera.fov = lerp(this.camera.fov, boost ? 74 : 61 + spF * 7, 1 - Math.exp(-3.5 * frame));
-      this.camera.updateProjectionMatrix();
-      this.stepSpeedLines(frame, boost ? 0.45 : 0);   // lignes de vitesse réservées au turbo
+      if (!cf) {
+        this.camBank = lerp(this.camBank || 0, clamp(-(me.steerVis || 0) * spF * 0.022 - (me.vl || 0) * 0.00008, -0.04, 0.04), 1 - Math.exp(-3 * frame));
+        this.camera.rotateZ(this.camBank);
+      }
+      const fovT = cf ? 62 : (boost ? 74 : 61 + spF * 7);
+      if (Math.abs(this.camera.fov - fovT) > 0.01) { this.camera.fov = lerp(this.camera.fov, fovT, 1 - Math.exp(-3.5 * frame)); this.camera.updateProjectionMatrix(); }
+      this.stepSpeedLines(frame, boost ? (SET.comfort ? 0.2 : 0.45) : 0);   // lignes de vitesse réservées au turbo
       this.env.update(frame, this.camera, me.x, me.y);
 
       // HUD
@@ -1032,7 +1065,7 @@ class Race {
       if (this.hudT > 0.08) {
         this.hudT = 0;
         $('speed').innerHTML = `${Math.round(Math.abs(me.vf || 0) * 0.5)}<small> km/h</small>`;
-        if (this.fxv) this.fxv.style.opacity = Math.max(clamp((spF - 0.6) * 0.8, 0, 0.45) + (boost ? 0.1 : 0), this.darkT > 0 ? 0.3 + this.darkT * 0.2 : 0);
+        if (this.fxv) this.fxv.style.opacity = Math.max(SET.comfort ? 0 : clamp((spF - 0.6) * 0.8, 0, 0.45) + (boost ? 0.1 : 0), this.darkT > 0 ? 0.3 + this.darkT * 0.2 : 0);
         $('lap').textContent = `${Math.min(me.lap + 1, this.laps)} / ${this.laps}`;
         $('time').textContent = this.started ? fmt(now - this.startAt) : '0:00.0';
         const bars = $('gauge').children;
