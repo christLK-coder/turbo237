@@ -28,6 +28,11 @@
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   @media (max-width: 680px) { .cols { grid-template-columns: 1fr; } h1 { font-size: 32px; } }
   #preview { width: 100%; height: 190px; border-radius: 14px; background: linear-gradient(180deg, #1a2a5a, #0e1530); display: block; }
+  .pface { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #3b4a7a, #141a33); object-fit: cover; flex: none; }
+  .pring { display: inline-flex; border: 3px solid #fff; border-radius: 50%; flex: none; }
+  .prow { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+  .prow .pname { font-size: 18px; font-weight: 800; } .prow .pdesc { opacity: .75; font-size: 13px; min-height: 32px; }
+  #hudPilot { position: absolute; top: 64px; left: 14px; display: inline-flex; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
   .vname { font-size: 22px; font-weight: 800; margin-top: 8px; }
   .vdesc { opacity: .75; font-size: 14px; min-height: 36px; }
   .stat { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: center; font-size: 13px; margin: 4px 0; }
@@ -103,7 +108,7 @@
     <h1>TURBO 237 <small>COURSE ENTRE AMIS · RÉSEAU LOCAL</small></h1>
     <div class="cols" style="margin-top:14px">
       <div>
-        <h2>Ton pilote</h2>
+        <h2>Ton nom</h2>
         <input id="name" type="text" maxlength="14" placeholder="Ton nom" autocomplete="off">
         <div style="margin-top:14px" class="keys" id="keys">
           <b>Clavier :</b> <kbd>←</kbd><kbd>→</kbd> ou <kbd>A</kbd><kbd>D</kbd> tourner · <kbd>↓</kbd>/<kbd>S</kbd> freiner · <kbd>Espace</kbd> drift ·
@@ -125,6 +130,13 @@
           <button class="ghost" id="vNext">▶</button>
         </div>
         <div id="vStats"></div>
+        <h2 style="margin-top:14px">Ton pilote</h2>
+        <div class="prow">
+          <button class="ghost" id="pPrev">◀</button>
+          <span id="pFace"></span>
+          <div style="flex:1"><div class="pname" id="pName"></div><div class="pdesc" id="pDesc"></div></div>
+          <button class="ghost" id="pNext">▶</button>
+        </div>
       </div>
     </div>
     <div style="margin-top:16px"><button class="big" id="joinBtn">REJOINDRE LA COURSE</button></div>
@@ -150,9 +162,11 @@
         </div>
         <div class="row" style="margin-bottom:10px">
           <label>Véhicule <select id="selVehicle"></select></label>
+          <label>Pilote <select id="selPilot"></select></label>
         </div>
         <div class="row" style="margin-bottom:10px">
-          <label>🔊 Volume <input type="range" id="vol" min="0" max="100" step="5" style="width:120px;vertical-align:middle"></label>
+          <label>🔊 Volume <input type="range" id="vol" min="0" max="100" step="5" style="width:110px;vertical-align:middle"></label>
+          <label>🎵 Musique <input type="range" id="mus" min="0" max="100" step="5" style="width:110px;vertical-align:middle"></label>
           <label title="Caméra stable : champ de vision fixe, pas d'inclinaison ni d'effets de vitesse"><input type="checkbox" id="comfort"> Confort visuel</label>
         </div>
         <div id="hostArea"><button class="big" id="startBtn">🚦 DÉPART !</button></div>
@@ -183,6 +197,7 @@
     <div class="hudbox" style="text-align:center"><div id="lap">1 / 3</div><small>TOUR</small></div>
     <div class="hudbox" style="text-align:right"><div id="time">0:00.0</div><small>TEMPS</small></div>
   </div>
+  <span id="hudPilot"></span>
   <button id="muteBtn" title="Couper / remettre le son (touche M)" style="position:absolute;top:64px;right:14px;pointer-events:auto;width:38px;height:38px;border-radius:10px;border:0;background:rgba(10,12,20,.55);color:#fff;font-size:18px;cursor:pointer">🔊</button>
   <div id="feed"></div>
   <div id="center"></div>

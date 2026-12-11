@@ -6,6 +6,7 @@
 // Si les GLB ne sont pas encore chargés (ou indisponibles), on retombe sur les formes procédurales.
 import * as THREE from './vendor/three.module.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
+import { pilotHead } from './pilots.js';
 
 // vmax / accel / turn / mass / grass (pénalité hors piste : 1 = normale, plus bas = moins pénalisé)
 export const VEHICLES = [
@@ -177,6 +178,7 @@ function bakePremium(gltf, len) {
   gltf.scene.updateMatrixWorld(true);
   const wheelNodes = [], inWheel = new Set();
   gltf.scene.traverse(o => { if (/^wheel_(fl|fr|rl|rr|f|r)$/.test(o.name)) { wheelNodes.push(o); o.traverse(c => inWheel.add(c)); } });
+  let headNode = null; gltf.scene.traverse(o => { if (o.name === 'pilot_head') { headNode = o; o.traverse(c => inWheel.add(c)); } });   // tête du pilote : remplaçable
   const bodyMeshes = []; gltf.scene.traverse(o => { if (o.isMesh && !inWheel.has(o)) bodyMeshes.push(o); });
   if (!bodyMeshes.length || wheelNodes.length < 2) throw new Error('structure inattendue');
   // fusion : positions + normales + couleur du matériau par sommet ; renvoie aussi les sommets « paint »
@@ -214,7 +216,14 @@ function bakePremium(gltf, len) {
     const bb = w.g.boundingBox, r = (bb.max.y - bb.min.y) / 2;
     return { geo: w.g, paint: w.paint, x: c.x, y: c.y, z: c.z, r, front: /^wheel_f/.test(n.name) };
   });
-  return { premium: true, bodyGeo: body.g, mask: { idx: body.paint, f }, wheels, roofY };
+  let head = null;
+  if (headNode) {
+    const c = headNode.getWorldPosition(new THREE.Vector3()), ms = []; headNode.traverse(o => { if (o.isMesh) ms.push(o); });
+    const inv = new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z);
+    const h = merge(ms, m => new THREE.Matrix4().multiplyMatrices(S, new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
+    head = { geo: h.g, paint: h.paint, x: c.x * sc, y: c.y * sc, z: c.z * sc, sc };
+  }
+  return { premium: true, bodyGeo: body.g, mask: { idx: body.paint, f }, wheels, roofY, head };
 }
 
 (function loadModels() {
@@ -238,7 +247,7 @@ function bakePremium(gltf, len) {
   Promise.all([kenney, premium]).then(() => { Object.assign(TPL, PREM); tplReady = true; readyCbs.forEach(cb => cb()); readyCbs = []; });
 })();
 
-function buildFromTemplate(tpl, v, colorHex) {
+function buildFromTemplate(tpl, v, colorHex, pilot) {
   const g = new THREE.Group();
   let geo = tpl.bodyGeo;
   if ((tpl.premium || TINT[v.id]) && tpl.mask.idx.length) {
@@ -262,6 +271,16 @@ function buildFromTemplate(tpl, v, colorHex) {
     grp.add(s); grp.position.set(w.x, w.y, w.z);
     grp.userData.spin = s; grp.userData.r = w.r; grp.userData.front = w.front;
     g.add(grp); wheels.push(grp);
+  }
+  if (tpl.head) {                                          // benskin, buggy : on voit le pilote choisi
+    const h = tpl.head; let hm = pilotHead(pilot | 0, colorHex);
+    if (hm) hm.scale.setScalar(h.sc);
+    else {                                                 // modèle de pilote absent : tête casquée d'origine
+      let hg = h.geo;
+      if (h.paint.length) { hg = hg.clone(); const hc = new THREE.Color(colorHex), ha = hg.attributes.color; for (const i of h.paint) ha.setXYZ(i, hc.r, hc.g, hc.b); }
+      hm = new THREE.Mesh(hg, vcMat); hm.castShadow = true;
+    }
+    hm.position.set(h.x, h.y, h.z); g.add(hm);
   }
   if (v.id === 'taxi' && !tpl.premium) g.add(box(6.5, 2, 3.5, mat(colorHex), -1, tpl.roofY + 1, 0));   // enseigne de toit couleur joueur
   g.userData.wheels = wheels;
@@ -416,10 +435,10 @@ function buildFallback(g, v, body, W) {
   }
 }
 
-export function buildVehicle(type, colorHex) {
+export function buildVehicle(type, colorHex, pilot = 0) {
   const v = VEHICLES[type] || VEHICLES[0];
   const tpl = TPL[v.id];
-  if (tpl) return buildFromTemplate(tpl, v, colorHex);
+  if (tpl) return buildFromTemplate(tpl, v, colorHex, pilot);
 
   const g = new THREE.Group();
   const body = mat(new THREE.Color(colorHex));

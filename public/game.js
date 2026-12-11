@@ -1,6 +1,8 @@
 // TURBO 237 — client : physique 2D, rendu 3D low-poly, réseau
 import * as THREE from './vendor/three.module.js';
 import { VEHICLES, buildVehicle, onVehiclesReady } from './vehicles.js';
+import { PILOTS, pilotFace, onPilotsReady } from './pilots.js';
+import { makeMusic } from './music.js';
 import './tracks.js';
 import { detectQuality, Kit } from './gfx/kit.js';
 import { buildEnvironment } from './gfx/environment.js';
@@ -35,14 +37,15 @@ const OBJ = { b: { r: 9, m: 0.28, h: 14 }, c: { r: 6, m: 0.10, h: 12 } };
 // ---------- État global ----------
 let ws, myId = null, COLORS = [], lobby = null, phase = 'join';
 let myVehicle = +(localStorage.getItem('t237_vehicle') || 0);
+let myPilot = +(localStorage.getItem('t237_pilot') || 0) % 8 || 0;
 let audio = null;
 
 // ================= RÉGLAGES JOUEUR =================
 // volume (0..1) et mode « confort visuel » (caméra stable, sans effets de vitesse) — mémorisés sur l'appareil
-const SET = { vol: 0.5, muted: false, comfort: true };
+const SET = { vol: 0.5, music: 0.5, muted: false, comfort: true };
 try { Object.assign(SET, JSON.parse(localStorage.getItem('t237_set') || '{}')); } catch {}
 const saveSet = () => { try { localStorage.setItem('t237_set', JSON.stringify(SET)); } catch {} };
-const applyVolume = () => { if (audio) audio.volume(SET.muted ? 0 : SET.vol); const b = $('muteBtn'); if (b) b.textContent = SET.muted || SET.vol === 0 ? '🔇' : '🔊'; };
+const applyVolume = () => { if (audio) { audio.volume(SET.muted ? 0 : SET.vol); audio.music.volume(SET.music * 2.4); } const b = $('muteBtn'); if (b) b.textContent = SET.muted || SET.vol === 0 ? '🔇' : '🔊'; };
 
 
 
@@ -62,7 +65,8 @@ const preview = (() => {
   function set(type, col) {
     color = col || color;
     if (mesh) sc.remove(mesh);
-    mesh = buildVehicle(type, color); sc.add(mesh);
+    const ry = mesh ? mesh.rotation.y : 0;
+    mesh = buildVehicle(type, color, myPilot); mesh.rotation.y = ry; sc.add(mesh);
   }
   function frame() {
     if (cv.offsetParent === null) return;
@@ -86,6 +90,22 @@ $('vPrev').onclick = () => { myVehicle = (myVehicle + VEHICLES.length - 1) % VEH
 $('vNext').onclick = () => { myVehicle = (myVehicle + 1) % VEHICLES.length; showVehicle(); };
 $('name').value = localStorage.getItem('t237_name') || '';
 showVehicle();
+
+// ---------- choix du pilote ----------
+function showPilot(tell) {
+  const p = PILOTS[myPilot];
+  $('pFace').innerHTML = pilotFace(myPilot, 84); $('pName').textContent = p.name; $('pDesc').textContent = p.desc;
+  localStorage.setItem('t237_pilot', myPilot);
+  if ($('selPilot').options.length) $('selPilot').value = myPilot;
+  preview.set(myVehicle);                                   // benskin / buggy : la tête change dans l'aperçu
+  if (tell && phase === 'lobby') send({ t: 'pilot', pilot: myPilot });
+}
+$('pPrev').onclick = () => { myPilot = (myPilot + PILOTS.length - 1) % PILOTS.length; showPilot(true); };
+$('pNext').onclick = () => { myPilot = (myPilot + 1) % PILOTS.length; showPilot(true); };
+PILOTS.forEach((p, i) => $('selPilot').add(new Option(p.name, i)));
+$('selPilot').onchange = () => { myPilot = +$('selPilot').value; showPilot(true); };
+showPilot();
+onPilotsReady(() => { showPilot(); if (phase === 'lobby') renderLobby(); });
 onVehiclesReady(() => { if (phase === 'join' || phase === 'lobby') showVehicle(); });   // remplace l'aperçu par le modèle détaillé une fois chargé
 
 fetch('/info').then(r => r.json()).then(i => {
@@ -132,9 +152,10 @@ $('joinBtn').onclick = () => {
   const name = $('name').value.trim() || 'Pilote';
   localStorage.setItem('t237_name', name);
   if (!audio) audio = makeAudio();
+  if (audio && !audio.music.song) audio.music.play('menu');
   $('joinBtn').disabled = true;
   if (isTouch && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
-  send({ t: 'join', name, vehicle: myVehicle });
+  send({ t: 'join', name, vehicle: myVehicle, pilot: myPilot });
 };
 $('name').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
 
@@ -154,12 +175,15 @@ $('muteBtn').onclick = () => { SET.muted = !SET.muted; saveSet(); applyVolume();
 addEventListener('keydown', e => { if (e.code === 'KeyM' && document.activeElement.tagName !== 'INPUT') $('muteBtn').click(); });
 applyVolume();
 $('resBtn').onclick = () => { show('s-lobby'); };
+$('mus').value = Math.round(SET.music * 100);
+$('mus').oninput = () => { SET.music = +$('mus').value / 100; saveSet(); applyVolume(); };
+addEventListener('pointerdown', () => { if (!audio) audio = makeAudio(); if (audio) { audio.resume(); if (phase !== 'race' && !audio.music.song) audio.music.play('menu'); } }, { once: true });
 
 function renderLobby() {
   if (!lobby) return;
   const host = lobby.hostId === myId;
   $('plist').innerHTML = lobby.players.map(p =>
-    `<li><span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b><span class="hint">${VEHICLES[p.vehicle].name}</span>${p.id === lobby.hostId ? '<span class="tag">HÔTE</span>' : ''}${p.id === myId ? '<span class="tag" style="background:#fff">TOI</span>' : ''}<span class="pts">${lobby.raceNo ? p.points + ' pts' : ''}</span></li>`).join('');
+    `<li><span class="pring" style="border-color:${p.color}">${pilotFace(p.pilot | 0, 34)}</span><b>${esc(p.name)}</b><span class="hint">${PILOTS[p.pilot | 0].name} · ${VEHICLES[p.vehicle].name}</span>${p.id === lobby.hostId ? '<span class="tag">HÔTE</span>' : ''}${p.id === myId ? '<span class="tag" style="background:#fff">TOI</span>' : ''}<span class="pts">${lobby.raceNo ? p.points + ' pts' : ''}</span></li>`).join('');
   $('selTrack').value = lobby.trackId; $('selLaps').value = lobby.laps;
   $('selTrack').disabled = !host; $('selLaps').disabled = !host;
   $('selVehicle').value = myVehicle;
@@ -174,9 +198,15 @@ function renderLobby() {
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ================= AUDIO =================
+const ENGINES = {
+  taxi: { f: 1, lp: 1, g: 1 }, benskin: { f: 1.65, lp: 1.5, g: 0.85 }, bus: { f: 0.72, lp: 0.85, g: 1.1 }, v8: { f: 0.84, lp: 0.95, g: 1.05 },
+  buggy: { f: 1.35, lp: 1.3, g: 0.9 }, gt: { f: 1.18, lp: 1.35, g: 1 }, pickup: { f: 0.9, lp: 0.95, g: 1.05 }, monster: { f: 0.64, lp: 0.8, g: 1.15 },
+};
 function makeAudio() {
   let ctx; try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; }
   const master = ctx.createGain(); master.gain.value = SET.muted ? 0 : SET.vol * 0.6; master.connect(ctx.destination);
+  const music = makeMusic(ctx, master); music.volume(SET.music * 2.4);
+  let EN = ENGINES.taxi;
   // moteur : ronronnement grave et rond (référence Beach Buggy). Uniquement des ondes douces
   // (triangle + sinus), filtre passe-bas fermé, niveau bas : il accompagne, il ne couvre rien.
   const osc = ctx.createOscillator(); osc.type = 'triangle'; osc.frequency.value = 55;
@@ -200,6 +230,7 @@ function makeAudio() {
   const drift = loopNoise('bandpass', 900, 0.7);
   const wind = loopNoise('bandpass', 520, 0.4);          // souffle grave (un sifflement aigu fatigue vite)
   const scr = loopNoise('bandpass', 1700, 1.2);
+  const crowd = loopNoise('bandpass', 1000, 0.35);       // rumeur de la foule près des tribunes
   const burst = (freq, dur, vol, type = 'bandpass') => {
     const s = ctx.createBufferSource(); s.buffer = buf;
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
@@ -220,16 +251,27 @@ function makeAudio() {
   };
   return {
     resume: () => ctx.resume(),
+    music,
+    setEngine(id) { EN = ENGINES[id] || ENGINES.taxi; },
+    crowd(v) { crowd.g.gain.setTargetAtTime(v * (0.8 + 0.2 * Math.sin(ctx.currentTime * 2.3)), ctx.currentTime, 0.4); },
+    cheer() {                                              // acclamation : la rumeur enfle puis retombe
+      const t = ctx.currentTime, s = ctx.createBufferSource(); s.buffer = buf;
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.5; f.frequency.setValueAtTime(800, t); f.frequency.linearRampToValueAtTime(1500, t + 0.5);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.11, t + 0.35); g.gain.exponentialRampToValueAtTime(0.001, t + 1.9);
+      s.loop = true; s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + 2);
+    },
+    whoosh() { const t = ctx.currentTime, s = ctx.createBufferSource(); s.buffer = buf; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.9; f.frequency.setValueAtTime(350, t); f.frequency.exponentialRampToValueAtTime(1100, t + 0.35);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.09, t + 0.12); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + 0.55); },
     volume(v) { master.gain.setTargetAtTime(v * 0.6, ctx.currentTime, 0.05); },
     engine(speed, turbo, on) {
       const t = ctx.currentTime, sp = Math.abs(speed);
       // le régime monte puis retombe doucement à chaque rapport
       const norm = clamp(sp / 520, 0, 1.3);
       const g = Math.min(3, Math.floor(norm * 4)), within = clamp(norm * 4 - g, 0, 1);
-      const f = 44 + g * 7 + within * 30 + (turbo ? 14 : 0);          // plage étroite : pas de montée stridente
+      const f = (44 + g * 7 + within * 30 + (turbo ? 14 : 0)) * EN.f;   // plage étroite : pas de montée stridente
       osc.frequency.setTargetAtTime(f, t, 0.12); osc2.frequency.setTargetAtTime(f / 2, t, 0.12); osc3.frequency.setTargetAtTime(f * 2, t, 0.12);
-      lp.frequency.setTargetAtTime(200 + sp * 0.55 + (turbo ? 120 : 0), t, 0.15);
-      eg.gain.setTargetAtTime(on ? 0.07 + sp / 9000 : 0, t, 0.15);
+      lp.frequency.setTargetAtTime((200 + sp * 0.55 + (turbo ? 120 : 0)) * EN.lp, t, 0.15);
+      eg.gain.setTargetAtTime(on ? (0.07 + sp / 9000) * EN.g : 0, t, 0.15);
       wind.g.gain.setTargetAtTime(Math.pow(clamp(sp / 640, 0, 1), 2) * 0.05, t, 0.3);
     },
     slide(v, sp = 300) { drift.g.gain.setTargetAtTime(v, ctx.currentTime, 0.05); drift.f.frequency.setTargetAtTime(600 + sp, ctx.currentTime, 0.1); },
@@ -258,7 +300,7 @@ function makeAudio() {
       o.connect(g); g.connect(master); o.start(); o.stop(t + 0.9);
     },
     beep,
-    stop() { eg.gain.setTargetAtTime(0, ctx.currentTime, 0.1); for (const l of [drift, wind, scr]) l.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); }
+    stop() { eg.gain.setTargetAtTime(0, ctx.currentTime, 0.1); for (const l of [drift, wind, scr, crowd]) l.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); }
   };
 }
 
@@ -298,7 +340,7 @@ function startRace(m) {
   $('hud').classList.remove('hidden');
   if (isTouch) $('touch').classList.remove('hidden');
   phase = 'race';
-  if (audio) audio.resume();
+  if (audio) { audio.resume(); audio.music.play('race'); }
   race = new Race(m);
 }
 
@@ -306,9 +348,10 @@ function showResults(m) {
   phase = 'lobby';
   $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
   if (race) race.end();
+  if (audio) audio.music.play('menu');
   $('resSub').textContent = `Course ${m.raceNo}`;
   $('resTable').innerHTML = `<tr><th></th><th>Pilote</th><th>Véhicule</th><th class="num">Temps</th><th class="num">Meilleur tour</th><th class="num">Points</th><th class="num">Total</th></tr>` +
-    m.rank.map(r => `<tr><td class="place">${r.place}</td><td><span class="dot" style="background:${r.color}; display:inline-block; vertical-align:middle; margin-right:6px"></span>${esc(r.name)}${r.id === myId ? ' <span class="tag" style="background:#fff">TOI</span>' : ''}</td><td class="hint">${VEHICLES[r.vehicle].name}</td><td class="num">${r.time != null ? fmt(r.time) : '—'}</td><td class="num">${r.best ? fmt(r.best) : '—'}</td><td class="num">+${r.pts}</td><td class="num"><b>${r.total}</b></td></tr>`).join('');
+    m.rank.map(r => `<tr><td class="place">${r.place}</td><td><span class="pring" style="border-color:${r.color}; vertical-align:middle; margin-right:8px">${pilotFace(r.pilot | 0, 30)}</span>${esc(r.name)}${r.id === myId ? ' <span class="tag" style="background:#fff">TOI</span>' : ''}</td><td class="hint">${VEHICLES[r.vehicle].name}</td><td class="num">${r.time != null ? fmt(r.time) : '—'}</td><td class="num">${r.best ? fmt(r.best) : '—'}</td><td class="num">+${r.pts}</td><td class="num"><b>${r.total}</b></td></tr>`).join('');
   show('s-res');
   renderLobby();
 }
@@ -586,8 +629,10 @@ class Race {
       const idx = (T.N - 4 - row * 5) % T.N;
       const p = T.pts[idx], d = T.dir[idx], nx = -d[1], ny = d[0];
       const x = p[0] + nx * side * T.w * 0.22, y = p[1] + ny * side * T.w * 0.22;
-      const mesh = buildVehicle(s.vehicle, s.color); this.scene.add(mesh);
+      const mesh = buildVehicle(s.vehicle, s.color, s.pilot | 0); this.scene.add(mesh);
+      if (s.id === myId) { $('hudPilot').innerHTML = pilotFace(s.pilot | 0, 46); $('hudPilot').style.borderColor = s.color; }
       const st = VEHICLES[s.vehicle];
+      if (s.id === myId && audio) audio.setEngine(st.id);
       const car = { id: s.id, name: s.name, color: s.color, st, mesh, x, y, a: Math.atan2(d[1], d[0]), vx: 0, vy: 0, synced: s.id === myId,
         idx, lap: 0, maxIdx: 0, prog: 0, flags: 0, fin: false, spin: 0, roll: 0, skidAcc: 0, joltT: 0,
         tx: x, ty: y, ta: Math.atan2(d[1], d[0]), tvx: 0, tvy: 0 };
@@ -880,11 +925,13 @@ class Race {
     me.x += me.vx * dt; me.y += me.vy * dt;
 
     // saut
+    const wasAir = me.air;
     if (this.stepAir(me, me.idx, Math.abs(vf), dt) && me.airT > 0.15) {          // atterrissage
       me.joltT = Math.max(me.joltT, 0.2); this.emit('dust', me.x, me.y, 14, 70, 16); if (audio) audio.crash(0.25);
       if (me.airT > 0.55) { me.gauge = Math.min(2, me.gauge + 0.3); this.toast('🚀 Beau saut ! Jauge +'); }   // sauter récompense
     }
 
+    if (me.air && !wasAir && audio) audio.whoosh();
     if ((me.z || 0) < 6) { this.collideCars(me, dt); this.collideObjects(me, dt); }   // en vol, on passe au-dessus
 
     // progression / tours
@@ -893,7 +940,7 @@ class Race {
     if (crossF) {
       if (!me.armed) { me.armed = true; me.maxIdx = 0; me.lapStart = performance.now(); }
       else if (me.maxIdx > N * 0.6) {
-        me.lap++; me.maxIdx = 0;
+        me.lap++; me.maxIdx = 0; if (audio) audio.cheer();
         const now = performance.now(), lt = now - me.lapStart; me.lapStart = now;
         send({ t: 'lap', time: lt }); if (!me.best || lt < me.best) me.best = lt;
         if (me.lap >= this.laps && !me.fin) { me.fin = true; send({ t: 'fin' }); this.center('ARRIVÉE !', true); setTimeout(() => this.center(''), 2500); if (audio) { audio.beep(880, 0.15); setTimeout(() => audio.beep(1320, 0.4), 150); } }
@@ -917,6 +964,7 @@ class Race {
       audio.engine(vf, me.turboT > 0, true);
       audio.slide(drifting ? 0.18 : (me.grass && speed > 60 ? 0.08 : 0), speed);
       audio.scrape(scraping ? clamp(speed / 2000, 0.05, 0.18) : 0);
+      audio.crowd(clamp(1 - Math.min(me.idx, T.N - me.idx) / 40, 0, 1) * 0.035);
     }
   }
 

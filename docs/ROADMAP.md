@@ -119,12 +119,20 @@ Reste : suspension/inclinaison animées, détail des jantes, validation utilisat
 - Avatars de pilotes stylisés (bustes/figures) à choisir, avec une pincée d'identité camerounaise
   et d'humour. Affichés au garage, en vignette HUD et sur les véhicules ouverts (benskin, buggy).
 **Validation** : sélection de pilote fonctionnelle, lisible, fun.
+**État (2026-12-11)** : 8 pilotes (`public/pilots.js`), choix à l'accueil et au salon, synchronisé par le serveur (`pilot`),
+vignette HUD, portraits dans le salon et les résultats. Cosmétique uniquement. Portraits emoji provisoires tant que les
+modèles Blender (`public/models/pilots/`) ne sont pas livrés ; tête 3D sur benskin/buggy prête côté code.
 
-### Phase E — Son & musique
+### Phase E — Son & musique 🟡 FAIT — en attente de validation à l'oreille
 **Objectif** : ambiance sonore complète et agréable.
 - Musique de menu et de course (boucle entraînante, libre de droits ou générée), réglage du volume.
 - Sons d'objets, de foule, d'ambiance ; moteurs par catégorie de véhicule.
 **Validation** : son posé, non fatigant, qui renforce le fun sans gêner.
+**État (2026-12-11)** : musique synthétisée dans le navigateur (`public/music.js`, compositions du projet, aucun fichier audio) :
+menu (ré majeur, 88 bpm) et course (la majeur, 120 bpm), curseur « Musique » séparé. Moteur par véhicule (`ENGINES`), rumeur de
+foule près de la ligne, acclamation à chaque tour, souffle au décollage d'un saut. Niveaux mesurés par rendu hors ligne
+(`scripts/test-musique.js`) : ≈ −37 dBFS moyen / −18 dBFS crête aux réglages par défaut, −6 dBFS crête tout à fond.
+**Non vérifié à l'oreille** : la qualité musicale et le dosage restent à valider par l'utilisateur.
 
 ### Phase F — Variété & longueur des circuits (généralisation)
 **Objectif** : des circuits longs, variés, au bon rythme — pas juste longs.

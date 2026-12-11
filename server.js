@@ -14,6 +14,8 @@ const COLORS = ['#e63946', '#1d8cf8', '#2ec4b6', '#9b5de5', '#f15bb5', '#fb8500'
 const POINTS = [10, 7, 5, 3, 2, 1, 1, 1];
 const MAX_PLAYERS = 8;
 const NB_VEHICLES = 8;
+const NB_PILOTS = 8;
+const pilotOf = v => Number.isInteger(v) ? Math.max(0, Math.min(NB_PILOTS - 1, v)) : 0;
 
 function lanIPs() {
   const ips = [];
@@ -59,7 +61,7 @@ function joined() { return [...players.values()].filter(p => p.joined); }
 function lobbyMsg() {
   return {
     t: 'lobby', phase, hostId, laps, trackId, raceNo,
-    players: joined().map(p => ({ id: p.id, name: p.name, color: p.color, vehicle: p.vehicle, racing: p.racing, points: p.points, wins: p.wins }))
+    players: joined().map(p => ({ id: p.id, name: p.name, color: p.color, vehicle: p.vehicle, pilot: p.pilot, racing: p.racing, points: p.points, wins: p.wins }))
   };
 }
 function pickHost() {
@@ -75,7 +77,7 @@ function endRace() {
   const rank = [...done, ...dnf].map((p, i) => {
     const pts = POINTS[i] || 1;
     p.points += pts; if (i === 0) p.wins++;
-    return { id: p.id, name: p.name, color: p.color, vehicle: p.vehicle, time: p.fin ? p.time : null, place: i + 1, best: p.best || null, pts, total: p.points };
+    return { id: p.id, name: p.name, color: p.color, vehicle: p.vehicle, pilot: p.pilot, time: p.fin ? p.time : null, place: i + 1, best: p.best || null, pts, total: p.points };
   });
   broadcast({ t: 'res', rank, raceNo });
   for (const p of players.values()) { p.racing = false; p.fin = false; p.s = null; p.item = null; }
@@ -86,7 +88,7 @@ function endRace() {
 }
 
 wss.on('connection', ws => {
-  const p = { id: nextId++, ws, name: 'Pilote', color: COLORS[0], vehicle: 0, joined: false, racing: false, fin: false, s: null, points: 0, wins: 0, item: null };
+  const p = { id: nextId++, ws, name: 'Pilote', color: COLORS[0], vehicle: 0, pilot: 0, joined: false, racing: false, fin: false, s: null, points: 0, wins: 0, item: null };
   players.set(p.id, p);
   send(ws, { t: 'welcome', id: p.id, colors: COLORS });
 
@@ -98,11 +100,18 @@ wss.on('connection', ws => {
         if (joined().length >= MAX_PLAYERS) return send(ws, { t: 'full' });
         p.name = String(m.name || 'Pilote').trim().slice(0, 14) || 'Pilote';
         p.vehicle = Number.isInteger(m.vehicle) ? Math.max(0, Math.min(NB_VEHICLES - 1, m.vehicle)) : 0;
+        p.pilot = pilotOf(m.pilot);
         const used = new Set(joined().map(x => x.color));
         p.color = (COLORS.includes(m.color) && !used.has(m.color)) ? m.color : (COLORS.find(c => !used.has(c)) || COLORS[p.id % COLORS.length]);
         p.joined = true;
         pickHost();
         console.log(`➕ ${p.name} a rejoint (${lanLabel(ws)})`);
+        broadcast(lobbyMsg());
+        break;
+      }
+      case 'pilot': {
+        if (!p.joined || phase !== 'lobby') return;
+        p.pilot = pilotOf(m.pilot);
         broadcast(lobbyMsg());
         break;
       }
@@ -131,7 +140,7 @@ wss.on('connection', ws => {
         objects = track.objects.map((o, k) => ({ k, type: o.type, x: o.x, y: o.y, vx: 0, vy: 0, moved: false }));
         boxes = track.boxes.map((b, k) => ({ k, active: true, at: 0 }));
         traps = []; shots.clear();
-        broadcast({ t: 'go', trackId, laps, delay, raceNo, slots: racers.map(r => ({ id: r.id, name: r.name, color: r.color, vehicle: r.vehicle })) });
+        broadcast({ t: 'go', trackId, laps, delay, raceNo, slots: racers.map(r => ({ id: r.id, name: r.name, color: r.color, vehicle: r.vehicle, pilot: r.pilot })) });
         broadcast(lobbyMsg());
         console.log(`🚦 Course ${raceNo} : ${racers.length} pilote(s), ${laps} tour(s), circuit « ${TRACKS[trackId].name} »`);
         break;
