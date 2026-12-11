@@ -217,7 +217,7 @@ function renderLobby() {
   if (lobby.raceNo) {
     const sorted = [...lobby.players].sort((a, b) => b.points - a.points);
     $('standings').innerHTML = `<h2>Championnat · ${lobby.raceNo} course${lobby.raceNo > 1 ? 's' : ''}</h2>` +
-      sorted.map((p, i) => `<div class="row" style="gap:8px"><b style="width:22px">${i + 1}.</b><span class="dot" style="background:${p.color}"></span>${esc(p.name)}<span class="pts">${p.points} pts · ${p.wins} 🏆</span></div>`).join('');
+      sorted.map((p, i) => `<div class="row" style="gap:8px"><b style="width:22px">${i + 1}.</b><span class="pring" style="border-color:${p.color}">${pilotFace(p.pilot | 0, 26)}</span>${esc(p.name)}<span class="pts">${p.points} pts · ${p.wins} 🏆</span></div>`).join('');
   } else $('standings').innerHTML = '';
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -375,6 +375,9 @@ function showResults(m) {
   if (race) race.end();
   if (audio) audio.music.play('menu');
   $('resSub').textContent = `Course ${m.raceNo}`;
+  // podium : les trois premiers, dans l'ordre 2e – 1er – 3e
+  const pod = [m.rank[1], m.rank[0], m.rank[2]].filter(Boolean);
+  $('podium').innerHTML = pod.map(r => `<div class="step p${r.place}" style="animation-delay:${(3 - r.place) * 0.18}s"><span class="pring" style="border-color:${r.color}">${pilotFace(r.pilot | 0, r.place === 1 ? 92 : 70)}</span><b>${esc(r.name)}${r.id === myId ? ' ⭐' : ''}</b><div class="block" style="height:${[0, 84, 58, 40][r.place]}px">${r.place}</div></div>`).join('');
   $('resTable').innerHTML = `<tr><th></th><th>Pilote</th><th>Véhicule</th><th class="num">Temps</th><th class="num">Meilleur tour</th><th class="num">Points</th><th class="num">Total</th></tr>` +
     m.rank.map(r => `<tr><td class="place">${r.place}</td><td><span class="pring" style="border-color:${r.color}; vertical-align:middle; margin-right:8px">${pilotFace(r.pilot | 0, 30)}</span>${esc(r.name)}${r.id === myId ? ' <span class="tag" style="background:#fff">TOI</span>' : ''}</td><td class="hint">${VEHICLES[r.vehicle].name}</td><td class="num">${r.time != null ? fmt(r.time) : '—'}</td><td class="num">${r.best ? fmt(r.best) : '—'}</td><td class="num">+${r.pts}</td><td class="num"><b>${r.total}</b></td></tr>`).join('');
   show('s-res');
@@ -570,7 +573,9 @@ class Race {
   // hauteur exacte de la piste sous un point (x, y) proche du point d'indice idx
   heightXY(x, y, idx) {
     const T = this.track, p = T.pts[idx], d = T.dir[idx];
-    return this.heightAt(idx + clamp(((x - p[0]) * d[0] + (y - p[1]) * d[1]) / (T.L / T.N), -1, 1));
+    const h = this.heightAt(idx + clamp(((x - p[0]) * d[0] + (y - p[1]) * d[1]) / (T.L / T.N), -1, 1));
+    if (T.cut) { const ct = T.cutAt(x, y, Math.hypot(x - p[0], y - p[1])); if (ct && Math.abs(ct.l) < T.cut.w + 26) return h + (ct.h - h) * ct.k; }
+    return h;
   }
 
   makeSpeedLines() {
@@ -679,10 +684,15 @@ class Race {
 
   // ---------- Réseau ----------
   onState(m) {
-    for (const s of m.p) {
+        for (const s of m.p) {
       const c = this.cars.get(s[0]); if (!c || s[0] === myId) continue;
       c.tx = s[1]; c.ty = s[2]; c.ta = s[3]; c.prog = s[4]; c.tvx = s[5]; c.tvy = s[6]; c.flags = s[7]; c.fin = !!s[8];
       if (!c.synced) { c.x = c.tx; c.y = c.ty; c.a = c.ta; c.synced = true; }
+      if (s[9]) {   // horloge propre à chaque voiture : plus petit écart observé (les paquets en retard ne le faussent pas)
+        const o = Date.now() - s[9]; c.off = c.off == null ? o : Math.min(c.off + 0.5, o);
+        const B = c.buf || (c.buf = []);
+        if (!B.length || s[9] > B[B.length - 1].t) { B.push({ t: s[9], x: s[1], y: s[2], a: s[3], vx: s[5], vy: s[6] }); if (B.length > 10) B.shift(); }
+      }
     }
     if (m.o) for (const o of m.o) { const ob = this.objects[o[0]]; if (!ob) continue; if (ob.cool <= 0) { ob.x = lerp(ob.x, o[1], 0.5); ob.y = lerp(ob.y, o[2], 0.5); } ob.vx = o[3]; ob.vy = o[4]; }
   }
@@ -830,7 +840,7 @@ class Race {
   }
   feed(html) { const d = document.createElement('div'); d.innerHTML = html; $('feed').prepend(d); setTimeout(() => d.remove(), 6000); }
   toast(html) { const t = $('toast'); t.innerHTML = html; t.style.opacity = 1; clearTimeout(this.toastT); this.toastT = setTimeout(() => t.style.opacity = 0, 1800); }
-  center(text, big) { const c = $('center'); c.textContent = text; c.style.transform = big ? 'scale(1.3)' : 'scale(1)'; c.style.opacity = text ? 1 : 0; }
+  center(text, big) { const c = $('center'); const ch = c.textContent !== text; c.textContent = text; c.style.transform = big ? 'scale(1.3)' : 'scale(1)'; c.style.opacity = text ? 1 : 0; if (ch && text) { c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); } }
 
   drawMini() {
     const c = this.mini, T = this.track, S = this.miniS, ox = this.miniOX, oy = this.miniOY;
@@ -838,6 +848,7 @@ class Race {
     c.lineWidth = Math.max(4, T.w * S); c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineCap = c.lineJoin = 'round';
     c.beginPath(); for (let i = 0; i < T.N; i += 3) { const p = T.pts[i]; c[i ? 'lineTo' : 'moveTo'](p[0] * S + ox, p[1] * S + oy); } c.closePath(); c.stroke();
     c.lineWidth = Math.max(2, T.w * S - 4); c.strokeStyle = 'rgba(255,255,255,.35)'; c.stroke();
+    if (T.cut) { c.setLineDash([5, 6]); c.lineWidth = 3; c.strokeStyle = 'rgba(255,183,3,.9)'; c.beginPath(); c.moveTo(T.cut.ax * S + ox, T.cut.ay * S + oy); c.lineTo(T.cut.bx * S + ox, T.cut.by * S + oy); c.stroke(); c.setLineDash([]); }
     const p0 = T.pts[0]; c.fillStyle = '#fff'; c.fillRect(p0[0] * S + ox - 3, p0[1] * S + oy - 3, 6, 6);
     for (const car of this.cars.values()) {
       const me = car.id === myId;
@@ -875,7 +886,17 @@ class Race {
     // piste / herbe / barrière
     const nr = T.nearest(me.x, me.y, me.idx); me.idx = nr.i;
     const half = T.w / 2; me.grass = nr.d > half;
-    if (nr.d > half + FENCE) {
+    const ct = T.cut ? T.cutAt(me.x, me.y, nr.d) : null, inCut = !!ct && Math.abs(ct.l) < T.cut.w + 26 && ct.k > 0;
+    if (inCut) {                                             // raccourci : terre roulante, murets de chaque côté
+      me.grass = false;
+      if (Math.abs(ct.l) > T.cut.w && ct.k >= 1 && nr.d > half + 40) {
+        const sg = Math.sign(ct.l), nx = sg * T.cut.uy, ny = -sg * T.cut.ux, over = Math.abs(ct.l) - T.cut.w;
+        me.x -= nx * over; me.y -= ny * over;
+        const vn = me.vx * nx + me.vy * ny;
+        if (vn > 0) { me.vx -= nx * vn * 1.4; me.vy -= ny * vn * 1.4; if (vn > 120) { this.emit('spark', me.x, me.y, 10, 100, 30); if (audio) audio.crash(vn / 500); me.joltT = Math.max(me.joltT, 0.2); } }
+        me.scrapeT = 0.12; vf = me.vx * fx + me.vy * fy; vl = me.vx * rx + me.vy * ry;
+      }
+    } else if (nr.d > half + FENCE) {
       const p = T.pts[nr.i], nx = (me.x - p[0]) / nr.d, ny = (me.y - p[1]) / nr.d;
       me.x = p[0] + nx * (half + FENCE); me.y = p[1] + ny * (half + FENCE);
       const vn = me.vx * nx + me.vy * ny;
@@ -1003,6 +1024,7 @@ class Race {
   collideCars(me, dt) {
     for (const o of this.cars.values()) {
       if (o === me || (o.z || 0) > 6) continue;
+      if (this.track.cross && o.idx != null && Math.abs(this.heightAt(me.idx) - this.heightAt(o.idx)) > 20) continue;   // l'un sur le pont, l'autre dessous
       const dx = me.x - o.x, dy = me.y - o.y, d = Math.hypot(dx, dy) || 0.01, minD = me.st.r + o.st.r;
       if (d >= minD) continue;
       const nx = dx / d, ny = dy / d, overlap = minD - d;
@@ -1060,10 +1082,26 @@ class Race {
   stepOthers(dt) {
     for (const c of this.cars.values()) {
       if (c.id === myId) continue;
-      c.tx += c.tvx * dt; c.ty += c.tvy * dt;
-      const k = 1 - Math.exp(-12 * dt);
-      c.x = lerp(c.x, c.tx, k); c.y = lerp(c.y, c.ty, k); c.a = angLerp(c.a, c.ta, k);
-      c.vx = c.tvx; c.vy = c.tvy;
+      // interpolation entre instantanés : on affiche les autres ~120 ms dans le passé, entre deux positions reçues
+      // (courbe de Hermite avec leurs vitesses) → mouvement régulier même si les paquets arrivent par à-coups.
+      const B = c.buf, rt = Date.now() - (c.off || 0) - 130;
+      if (B && B.length >= 2 && rt > B[0].t) {
+        let j = B.length - 1; while (j > 0 && B[j - 1].t > rt) j--;
+        const s0 = B[Math.max(0, j - 1)], s1 = B[j];
+        if (rt <= s1.t && s1 !== s0) {
+          const T = (s1.t - s0.t) / 1000, u = clamp((rt - s0.t) / (s1.t - s0.t), 0, 1), u2 = u * u, u3 = u2 * u;
+          const h0 = 2 * u3 - 3 * u2 + 1, h1 = u3 - 2 * u2 + u, h2 = -2 * u3 + 3 * u2, h3 = u3 - u2;
+          c.x = h0 * s0.x + h1 * T * s0.vx + h2 * s1.x + h3 * T * s1.vx; c.y = h0 * s0.y + h1 * T * s0.vy + h2 * s1.y + h3 * T * s1.vy;
+          c.a = angLerp(s0.a, s1.a, u); c.vx = lerp(s0.vx, s1.vx, u); c.vy = lerp(s0.vy, s1.vy, u);
+        } else {                                              // rien de plus récent : on prolonge brièvement le dernier état
+          const e = Math.min(0.25, (rt - s1.t) / 1000); c.x = s1.x + s1.vx * e; c.y = s1.y + s1.vy * e; c.a = s1.a; c.vx = s1.vx; c.vy = s1.vy;
+        }
+      } else {
+        c.tx += c.tvx * dt; c.ty += c.tvy * dt;
+        const k = 1 - Math.exp(-12 * dt);
+        c.x = lerp(c.x, c.tx, k); c.y = lerp(c.y, c.ty, k); c.a = angLerp(c.a, c.ta, k);
+        c.vx = c.tvx; c.vy = c.tvy;
+      }
       c.idx = this.track.nearest(c.x, c.y, c.idx).i; this.stepAir(c, c.idx, Math.hypot(c.vx, c.vy), dt);
       if (c.flags & 1 || c.flags & 4) this.emit('dust', c.x, c.y, 1, 30, 8);
       if (c.flags & 2) this.emit('flame', c.x - Math.cos(c.a) * 14, c.y - Math.sin(c.a) * 14, 2, 20, 5);
@@ -1099,7 +1137,7 @@ class Race {
     if (this.started && this.me && !this.me.fin) this.updateTargeting();
     if (this.darkT > 0) this.darkT -= dt;
     this.stepParticles(dt);
-    if (this.me && (this.netT += dt) >= 0.05) { this.netT = 0; const me = this.me; send({ t: 's', d: [me.x, me.y, me.a, me.prog, me.vx, me.vy, me.flags] }); }
+    if (this.me && (this.netT += dt) >= 0.05) { this.netT = 0; const me = this.me; send({ t: 's', c: Date.now(), d: [me.x, me.y, me.a, me.prog, me.vx, me.vy, me.flags] }); }
   }
 
   render(frame, now) {
@@ -1115,11 +1153,15 @@ class Race {
     for (const c of this.cars.values()) {
       const m = c.mesh;
       const cIdx = c.id === myId ? (this.me ? this.me.idx : 0) : (((Math.round(c.prog) % Ntrk) + Ntrk) % Ntrk);
-      c.dispY = c.id === myId && this.me ? this.heightXY(c.x, c.y, cIdx) : lerp(c.dispY || 0, this.heightAt(c.prog), 1 - Math.exp(-14 * frame));
+      c.dispY = c.id === myId && this.me ? this.heightXY(c.x, c.y, cIdx) : lerp(c.dispY || 0, this.track.cut ? this.heightXY(c.x, c.y, c.idx ?? cIdx) : this.heightAt(c.prog), 1 - Math.exp(-14 * frame));
       let yy = c.dispY;
       if (c.joltT > 0) { c.joltT -= frame; yy += Math.abs(Math.sin(c.joltT * 28)) * c.joltT * 4; }
       yy += c.z || 0;
-      c.pitch = lerp(c.pitch || 0, c.air ? clamp((c.vz || 0) / 420, -0.22, 0.26) : (c.z > 0.3 ? 0.14 : 0), 1 - Math.exp(-9 * frame));
+      // suspension : la caisse se cabre un peu à l'accélération, plonge au freinage (amplitude faible, amortie)
+      const spN = Math.hypot(c.vx, c.vy), accN = (spN - (c.spPrev ?? spN)) / Math.max(frame, 0.004); c.spPrev = spN;
+      c.accS = lerp(c.accS || 0, clamp(accN, -900, 900), 1 - Math.exp(-5 * frame));
+      const squat = clamp(c.accS / 5200, -0.07, 0.05);
+      c.pitch = lerp(c.pitch || 0, c.air ? clamp((c.vz || 0) / 420, -0.22, 0.26) : (c.z > 0.3 ? 0.14 : squat), 1 - Math.exp(-9 * frame));
       m.position.set(c.x, yy, c.y);
       const fx = Math.cos(c.a), fy = Math.sin(c.a);
       const vl = c.vx * -fy + c.vy * fx, vf = c.vx * fx + c.vy * fy;

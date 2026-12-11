@@ -157,6 +157,36 @@ export function instances(geo, mat, items, { cast = true, receive = true, tint =
   return im;
 }
 
+// ---------- Version allégée d'un modèle (pour l'affichage lointain) ----------
+// Regroupe les sommets par cases d'une grille 3D et supprime les triangles écrasés. Renvoie null si le gain est faible.
+const _lodCache = new WeakMap();
+export function simplify(geo, div = 9) {
+  if (_lodCache.has(geo)) return _lodCache.get(geo);
+  let out = null;
+  const P = geo.attributes.position, C = geo.attributes.color, I = geo.index, nT = (I ? I.count : P.count) / 3;
+  if (C && nT > 160) {
+    geo.computeBoundingBox(); const bb = geo.boundingBox, cell = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) / div || 1;
+    const ids = new Map(), acc = [], vid = new Int32Array(P.count);
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = Math.round(x / cell) + ':' + Math.round(y / cell) + ':' + Math.round(z / cell);
+      let id = ids.get(k); if (id === undefined) { id = acc.length; ids.set(k, id); acc.push([0, 0, 0, 0, 0, 0, 0]); }
+      const a = acc[id]; a[0] += x; a[1] += y; a[2] += z; a[3] += C.getX(i); a[4] += C.getY(i); a[5] += C.getZ(i); a[6]++; vid[i] = id;
+    }
+    const pos = [], col = [];
+    for (let t = 0; t < nT; t++) {
+      const a = vid[I ? I.getX(t * 3) : t * 3], b = vid[I ? I.getX(t * 3 + 1) : t * 3 + 1], c = vid[I ? I.getX(t * 3 + 2) : t * 3 + 2];
+      if (a === b || b === c || a === c) continue;
+      for (const v of [a, b, c]) { const q = acc[v], n = q[6]; pos.push(q[0] / n, q[1] / n, q[2] / n); col.push(q[3] / n, q[4] / n, q[5] / n); }
+    }
+    if (pos.length / 9 < nT * 0.6 && pos.length) {
+      out = new THREE.BufferGeometry();
+      out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      out.computeVertexNormals(); out.userData.ratio = pos.length / 9 / nT;
+    }
+  }
+  _lodCache.set(geo, out); return out;
+}
+
 // ---------- Lot de décalcomanies (enseignes, panneaux) : un seul maillage, un atlas ----------
 export class Decals {
   constructor() { this.pos = []; this.uv = []; this.nrm = []; }

@@ -34,6 +34,14 @@
   .prow .pname { font-size: 18px; font-weight: 800; } .prow .pdesc { opacity: .75; font-size: 13px; min-height: 32px; }
   #hudPilot { position: absolute; top: 64px; left: 14px; display: inline-flex; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
   .qrbox { display: flex; align-items: center; gap: 12px; margin-top: 10px; } .qrbox canvas { width: 112px; height: 112px; border-radius: 8px; cursor: pointer; image-rendering: pixelated; flex: none; }
+  #podium { display: flex; justify-content: center; align-items: flex-end; gap: 14px; margin: 6px 0 16px; }
+  #podium .step { display: flex; flex-direction: column; align-items: center; width: 150px; animation: popIn .5s both; }
+  #podium .step b { margin-top: 6px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #podium .block { width: 100%; margin-top: 8px; border-radius: 10px 10px 0 0; background: linear-gradient(180deg, #ffb703, #b97f00); color: #111; font-weight: 900; font-size: 26px; text-align: center; padding-top: 6px; }
+  #podium .p2 .block { background: linear-gradient(180deg, #cfd6e4, #8d96aa); } #podium .p3 .block { background: linear-gradient(180deg, #d99a5b, #96602c); }
+  @keyframes popIn { from { transform: translateY(24px) scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes countPop { 0% { transform: scale(2.1); opacity: 0; } 35% { opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+  #center.pop { animation: countPop .45s cubic-bezier(.2,1.3,.4,1) both; }
   .vname { font-size: 22px; font-weight: 800; margin-top: 8px; }
   .vdesc { opacity: .75; font-size: 14px; min-height: 36px; }
   .stat { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: center; font-size: 13px; margin: 4px 0; }
@@ -186,6 +194,7 @@
 <div id="s-res" class="screen hidden">
   <div class="panel">
     <h1>🏁 RÉSULTATS <small id="resSub"></small></h1>
+    <div id="podium"></div>
     <table id="resTable"></table>
     <div class="row" style="margin-top:14px">
       <button class="big" id="resBtn">Retour au salon</button>

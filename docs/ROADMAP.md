@@ -197,6 +197,15 @@ Mesuré par tests automatiques (`scripts/test-*.js`) :
 **Reste à faire** : ponts/passages superposés/raccourcis (physique multi-niveaux), lissage réseau à distance + essai par internet,
 polissage des écrans (résultats, championnat, compte à rebours), suspension animée, drift/bélier des IA.
 
+### Passe finale (2026-12-11) — toutes les phases A→J sont codées
+- **F** : 7e circuit « Échangeur de Mvan » en 8 avec un vrai pont (deux niveaux, collisions séparées dessus/dessous) ; raccourci en latérite bordé de murets sur la Forêt de Mbalmayo (gain ≈ 225 unités, tracé en pointillés sur la mini-carte ; les IA ne le prennent pas).
+- **C** : suspension (la caisse se cabre/plonge légèrement). **G** : coup de bélier des IA (Normal et Difficile, jamais en Facile).
+- **H** : podium animé aux résultats, compte à rebours animé, visages des pilotes au championnat.
+- **I** : interpolation entre instantanés horodatés à la source (affichage des autres ≈ 130 ms dans le passé) : écart-type de la vitesse apparente 0,38 → 0,25, aucun recul.
+- **J** : modèles de décor allégés au loin. Intel UHD 620, 1280×720 : basse ≈ 47 i/s, moyenne 37–46 i/s (était 26–28), haute ≈ 29 i/s.
+- Tests : `scripts/test-raccourci.js`, `test-belier-ia.js`, `test-lissage.js`, `test-resultats.js` + toute la batterie précédente repassée sur les 7 circuits.
+**Reste, côté utilisateur uniquement** : écoute du son/de la musique, confort visuel, essai sur vrai téléphone, partie par internet (tunnel playit.gg).
+
 ## 3. Barre de qualité « Beach Buggy » (références à viser)
 
 - **Lisibilité** avant tout : on comprend la route, les adversaires, les objets en un coup d'œil.

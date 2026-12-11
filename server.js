@@ -103,8 +103,13 @@ function stepBot(p, dt, now, racers, lead) {
     if (o === p || !o.s) continue;
     const dx = o.s[0] - b.x, dy = o.s[1] - b.y, dist = Math.hypot(dx, dy), orad = (VSTATS[o.vehicle] || VSTATS[0])[3];
     const ahead = dx * fx + dy * fy, lat = -dx * fy + dy * fx;
+    // coup de bélier : de temps en temps, une IA au contact latéral d'un humain le pousse (jamais en niveau Facile)
+    if (botLevel > 0 && !o.bot && !o.fin && !p.fin && (b.ramCd || 0) <= 0 && b.v > 250 && dist < rad + orad + 12 && Math.abs(ahead) < 16 && Math.abs(lat) > 6 && Math.abs(T.height[b.idx] - T.height[((Math.round(o.s[3]) % N) + N) % N]) < 20) {
+      const k = botLevel === 2 ? 300 : 220; send(o.ws, { t: 'hit', from: p.id, vx: dx / dist * k, vy: dy / dist * k, spin: (lat > 0 ? 1 : -1) * 1.6 });
+      b.ramCd = 8 + Math.random() * 8; b.ramT = 0.45;
+    }
     if (ahead > 0 && ahead < 110 && Math.abs(lat) < 24) { b.lane = Math.max(-0.7, Math.min(0.7, b.lane + (lat > 0 ? -1 : 1) * 1.6 * dt)); b.laneT = Math.max(b.laneT, 1.2); }
-    if (dist < rad + orad && dist > 0.01) { const push = (rad + orad - dist) * 0.5; b.x -= dx / dist * push; b.y -= dy / dist * push; b.v *= 1 - 0.6 * dt; }   // contact : l'IA cède
+    if (dist < rad + orad && dist > 0.01 && !(T.cross && Math.abs(T.height[b.idx] - T.height[((Math.round(o.s[3]) % N) + N) % N]) > 20)) { const push = (rad + orad - dist) * 0.5; b.x -= dx / dist * push; b.y -= dy / dist * push; b.v *= 1 - 0.6 * dt; }   // contact : l'IA cède
   }
   // vitesse cible : stats du véhicule × niveau × virage × élastique
   const rb = lead == null ? 1 : Math.max(1 - L.band, Math.min(1 + L.band, 1 + (lead - b.prog) / 70 * L.band));
@@ -151,7 +156,8 @@ function stepBot(p, dt, now, racers, lead) {
       else if (it === 'delestage') { broadcast({ t: 'dark', from: p.id }); for (const o of racers) if (o.bot && o !== p) o.b.slowT = 1.5; }
     }
   }
-  const flags = (bend > 0.75 && b.v > 300 ? 1 : 0) | (b.turboT > 0 ? 2 : 0) | (nr.d > half ? 4 : 0);
+  if (b.ramCd > 0) b.ramCd -= dt; if (b.ramT > 0) b.ramT -= dt;
+  const flags = (bend > 0.75 && b.v > 300 ? 1 : 0) | (b.turboT > 0 ? 2 : 0) | (nr.d > half ? 4 : 0) | (b.ramT > 0 ? 16 : 0);
   p.s = [b.x, b.y, b.a, b.prog, Math.cos(b.a) * b.v + b.px, Math.sin(b.a) * b.v + b.py, flags];
 }
 // fusées : le serveur suit leur vol (même règle que les clients) pour toucher les IA
@@ -277,7 +283,7 @@ wss.on('connection', ws => {
       }
       case 's': { // état : [x, y, angle, progression, vx, vy, flags]
         if (!p.racing || !Array.isArray(m.d)) return;
-        p.s = m.d.slice(0, 7).map(Number);
+        p.s = m.d.slice(0, 7).map(Number); p.st = Number(m.c) || Date.now();
         break;
       }
       case 'imp': { // impulsion sur un objet
@@ -393,10 +399,11 @@ setInterval(() => {
   const racers = [...players.values()].filter(p => p.racing);
   if (!racers.some(r => !r.bot)) { for (const r of racers) { r.racing = false; r.fin = false; r.s = null; r.item = null; } phase = 'lobby'; objects = []; syncBots(); broadcast(lobbyMsg()); return; }
   const arr = [];
-  for (const r of racers) if (r.s) arr.push([r.id, ...r.s.map(v => Math.round(v * 100) / 100), r.fin ? 1 : 0]);
+  // dernier élément : horodatage de l'état (horloge de son auteur) pour l'interpolation chez les autres joueurs
+  for (const r of racers) if (r.s) arr.push([r.id, ...r.s.map(v => Math.round(v * 100) / 100), r.fin ? 1 : 0, r.bot ? now : (r.st || now)]);
   const ob = [];
   for (const o of objects) if (o.moved) { ob.push([o.k, Math.round(o.x), Math.round(o.y), Math.round(o.vx), Math.round(o.vy)]); if (!o.vx && !o.vy) o.moved = false; }
-  broadcast({ t: 'st', p: arr, o: ob });
+  broadcast({ t: 'st', ts: now, p: arr, o: ob });
   if (racers.filter(r => !r.bot).every(r => r.fin) && racers.some(r => r.fin) && !racers.every(r => r.fin) && !endSoon) endSoon = Date.now() + 6000;   // humains arrivés : on n'attend pas les IA
   if (racers.every(r => r.fin) || (endSoon && Date.now() > endSoon) || (firstFinish && Date.now() - firstFinish > 40000)) endRace();
 }, 20);

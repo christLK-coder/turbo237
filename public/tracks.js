@@ -27,7 +27,7 @@
     },
     {
       name: 'Forêt de Mbalmayo', width: 150,         // jungle : étroit, sinueux, vallonné
-      relief: [58, 3, 0.2, 5, 1.7], ramps: [[0.955, 6]],
+      relief: [58, 3, 0.2, 5, 1.7], ramps: [[0.955, 6]], shortcut: [0.4305, 0.5442],
       pts: [[0, 0], [600, -200], [1200, 100], [1500, 700], [2100, 900], [2500, 1500], [2000, 2000], [1400, 1700],
             [900, 2100], [300, 1800], [500, 1200], [0, 900], [-500, 1200], [-900, 700], [-500, 300]]
     },
@@ -36,6 +36,12 @@
       relief: [30, 2, 2.1, 3, 0.4], ramps: [[0.2, 8]], tunnels: [[0.66, 0.72]],
       pts: [[0, 0], [1000, 0], [1800, -300], [2500, 100], [2600, 800], [2000, 1200], [1300, 900], [700, 1300],
             [900, 1900], [200, 2200], [-500, 1800], [-300, 1100], [-800, 600], [-500, 100]]
+    },
+    {
+      name: 'Échangeur de Mvan', width: 170,         // circuit en 8 : la piste passe sur un pont au-dessus d'elle-même
+      relief: [16, 2, 0.9, 3, 0.2], ramps: [[0.72, 7]], bridge: true,
+      pts: [[0, 0], [800, 0], [1500, 300], [2100, 900], [2900, 1100], [3300, 600], [2900, 100], [2100, 300],
+            [1500, 900], [800, 1200], [0, 1200], [-500, 600]]
     }
   ];
 
@@ -104,6 +110,36 @@
       height[i] = (h + 1) * RL[0];   // pilote : ~0..96
     }
 
+    // pont : là où la piste se croise, le premier passage monte sur un pont, le second passe dessous.
+    // Deux niveaux distincts : chacun suit son propre tronçon (recherche « nearest » avec indice de départ).
+    let cross = null;
+    if (def.bridge) {
+      let bd = 1e9, iu = 0, il = 0;
+      for (let i = 0; i < N; i += 2) for (let j = i + 80; j < N; j += 2) { if (N - (j - i) < 80) continue; const a = pts[i], b = pts[j], d = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2; if (d < bd) { bd = d; iu = i; il = j; } }
+      const ss = t => t * t * (3 - 2 * t), win = (k, flat, fall) => { const a = Math.abs(k); return a <= flat ? 1 : a >= flat + fall ? 0 : ss(1 - (a - flat) / fall); };
+      const h0 = height[il], UP = 48;
+      for (let k = -80; k <= 80; k++) {
+        const a = ((il + k) % N + N) % N, b = ((iu + k) % N + N) % N, wl = win(k, 22, 30), wu = win(k, 12, 64);
+        height[a] += (h0 - height[a]) * wl; height[b] += (h0 + UP - height[b]) * wu;
+      }
+      cross = { iu, il, x: pts[iu][0], y: pts[iu][1], low: h0, up: h0 + UP };
+    }
+
+    // raccourci : couloir étroit en terre qui coupe une boucle (plus court, mais bordé de murets)
+    let cut = null, cutAt = () => null;
+    if (def.shortcut) {
+      const i0 = Math.round(def.shortcut[0] * N), i1 = Math.round(def.shortcut[1] * N), a = pts[i0], b = pts[i1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len, HW = def.width / 2, sm = t => t * t * (3 - 2 * t);
+      cut = { i0, i1, ax: a[0], ay: a[1], bx: b[0], by: b[1], ux, uy, len, w: 46, h0: height[i0], h1: height[i1] };
+      // { t : position le long du couloir (0..1), l : écart latéral signé, h : hauteur du couloir, k : 0 sur la piste → 1 dans le couloir }
+      cutAt = (x, y, dTrack) => {
+        const sx = x - a[0], sy = y - a[1], t = (sx * ux + sy * uy) / len; if (t <= 0 || t >= 1) return null;
+        const l = sx * uy - sy * ux; if (Math.abs(l) > cut.w + 90) return null;
+        const tt = Math.max(0, Math.min(1, t));
+        return { t, l, h: cut.h0 + (cut.h1 - cut.h0) * sm(tt), k: sm(Math.max(0, Math.min(1, (dTrack - HW + 10) / 50))) };
+      };
+    }
+
     // arbres décoratifs (pseudo-aléatoire déterministe)
     let seed = 12345 + N;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -157,7 +193,7 @@
       return 0;
     }
 
-    return { name: def.name, w: def.width, pts, dir, N, L, bounds: { minX, minY, maxX, maxY }, nearest, trees, objects, boxes, height, ramps, rampH, tunnels: def.tunnels || [] };
+    return { name: def.name, w: def.width, pts, dir, N, L, bounds: { minX, minY, maxX, maxY }, nearest, trees, objects, boxes, height, ramps, rampH, tunnels: def.tunnels || [], cross, cut, cutAt };
   }
 
   root.TRACKS = TRACKS;

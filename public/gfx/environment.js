@@ -2,7 +2,7 @@
 // Aucune physique ici : tout le décor solide est posé AU-DELÀ de la barrière invisible existante
 // (demi-largeur + 100), que l'on matérialise par de vraies barrières.
 import * as THREE from '../vendor/three.module.js';
-import { Kit, Decals, instances, instMatrix, rng, noise2, clamp, lerp, canvasTex, asphaltTex, grassTex, dirtTex, sandTex } from './kit.js';
+import { simplify, Kit, Decals, instances, instMatrix, rng, noise2, clamp, lerp, canvasTex, asphaltTex, grassTex, dirtTex, sandTex } from './kit.js';
 import * as PR from './props.js';
 import { decorModel } from './decor.js';
 
@@ -49,6 +49,12 @@ const THEMES = {
     sky: { top: 0x060b26, mid: 0x15255c, hor: 0x39407c }, sunCol: 0xa9c0ff, sunInt: 1.7, sunDir: [-0.4, 0.7, 0.35],
     hemi: [0x6c86d8, 0x3a3358, 1.5], fog: [420, 3600], exposure: 1.0, cloud: 0x1c2450, night: true, relief: 0.7,
     laterite: 0x8a4a3a, earth: 0x8a7868
+  },
+  6: { // Échangeur de Mvan — périphérie de Yaoundé en fin de matinée : pont routier, quartiers et verdure
+    zones: [[0.06, 'stade'], [0.2, 'quartier'], [0.34, 'vert'], [0.5, 'residentiel'], [0.62, 'marche'], [0.8, 'vert'], [0.94, 'quartier'], [1.01, 'stade']],
+    sky: { top: 0x2274dc, mid: 0x80c6f3, hor: 0xf1ecd6 }, sunCol: 0xfff0d2, sunInt: 3.1, sunDir: [0.5, 0.7, 0.3],
+    hemi: [0xcbe4ff, 0xb39a70, 1.45], fog: [560, 4500], exposure: 1.0, cloud: 0xb4bcc2, sand: true, relief: 0.8,
+    laterite: 0xcc562a, earth: 0xc49a70
   },
   def: {
     zones: [[0.05, 'stade'], [0.95, 'vert'], [1.01, 'stade']],
@@ -184,13 +190,24 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     const [sx, sz] = TH.sea.dir; let off = -1e9; for (const q of T.pts) off = Math.max(off, q[0] * sx + q[1] * sz);
     off += half + BARRIER + 60; seaS = (x, z) => x * sx + z * sz - off;
   }
+  const X = T.cross, lowAt = (x, z) => {                  // distance au passage inférieur près du croisement + sa hauteur
+    let bd = 1e9, bi = X.il; for (let k = -45; k <= 45; k++) { const i = ((X.il + k) % N + N) % N, q = T.pts[i], d = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (d < bd) { bd = d; bi = i; } }
+    return [Math.sqrt(bd), T.height[bi]];
+  };
+  const inCross = (x, z, m) => X && Math.hypot(x - X.x, z - X.y) < half + FENCE + m;
   const seaDip = (x, z, h) => { if (!seaS) return h; const k = sstep(clamp(seaS(x, z) / 170, 0, 1)); return h * (1 - k) - 15 * k; };
   const groundAt = (x, z, nr) => {
     const d = nr.d, u = urban[nr.i];
     const base = Hh[nr.i] * clamp(1 - (d - (half + 160)) / 520, 0, 1);
     const rise = sstep(clamp((d - (half + lerp(BARRIER + 12, BARRIER + 190, u))) / 240, 0, 1)) * (1 - sstep(clamp((d - 860) / 230, 0, 1)));
     const n = noise2(x / 480 + 3.1, z / 480 + 7.7) * 0.62 + noise2(x / 190 + 11, z / 190 + 2) * 0.38;
-    return seaDip(x, z, base + rise * Math.max(0, n * 1.7 - 0.38) * lerp(125, 70, u) * RELIEF);
+    let h = base + rise * Math.max(0, n * 1.7 - 0.38) * lerp(125, 70, u) * RELIEF;
+    if (X && Math.hypot(x - X.x, z - X.y) < 700) { const [dl, hl] = lowAt(x, z); h = lerp(h, hl, 1 - sstep(clamp((dl - (half + FENCE + 26)) / 90, 0, 1))); }
+    if (T.cut) {                                             // couloir du raccourci : sol aplani à sa hauteur
+      const ct = T.cutAt(x, z, d);
+      if (ct) { const tr = Hh[nr.i], tgt = tr + (ct.h - tr) * ct.k; h = lerp(h, tgt - 3, (1 - sstep(clamp((Math.abs(ct.l) - (T.cut.w + 26)) / 60, 0, 1))) * sstep(clamp(Math.min(ct.t, 1 - ct.t) * T.cut.len / 30, 0, 1))); }
+    }
+    return seaDip(x, z, h);
   };
   const groundH = (x, z) => groundAt(x, z, T.nearest(x, z));
   const wrap = i => ((i % N) + N) % N;
@@ -271,7 +288,8 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     const mat = layer(new THREE.MeshLambertMaterial({ map: dirtTex(aniso, Q.tex), vertexColors: true, transparent: true, depthWrite: false }), 1);
     for (const s of [-1, 1]) ribbon(5, (i, kc) => {
       const k = s > 0 ? kc : 4 - kc, u = urban[i], wide = lerp(56, 150, u) * (0.5 + noise2(i * 0.045, s * 5.3) * 0.95) + (noise2(i * 0.21, s * 7) - 0.5) * 22;
-      const l = [half - 3, half + 26, half + wide * 0.62, half + wide * 0.86, half + wide][k];
+      const onB = X && Math.abs(((i - X.iu + N * 1.5) % N) - N / 2) < 34;
+      const l = [half - 3, half + 26, half + wide * 0.62, half + wide * 0.86, half + wide][k] * (onB ? 0 : 1) + (onB ? [half - 3, half + 16, half + 30, half + 44, half + FENCE][k] : 0);
       const n = noise2(i * 0.08 + k, s * 3.1);
       c.copy(lat).lerp(ear, clamp(u * 0.85 + (k > 1 ? 0.1 : 0), 0, 1)).multiplyScalar(1.0 + n * 0.3);
       return [s * l, c.r, c.g, c.b, [1, 1, 0.95, 0.6, 0][k]];
@@ -283,7 +301,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     const mask = blur(Float32Array.from({ length: N }, (_, i) => corner[i] > 0.35 ? 1 : 0), 5);
     const mat = layer(new THREE.MeshLambertMaterial({ map: sandTex(aniso, Q.tex), vertexColors: true, transparent: true, depthWrite: false }), 1.5);
     for (const s of [-1, 1]) ribbon(5, (i, kc) => {
-      const k = s > 0 ? kc : 4 - kc, on = Math.sign(curv[i]) === -s ? clamp(mask[i] * 1.6 - 0.3, 0, 1) : 0;
+      const k = s > 0 ? kc : 4 - kc, on = (X && Math.abs(((i - X.iu + N * 1.5) % N) - N / 2) < 40) ? 0 : Math.sign(curv[i]) === -s ? clamp(mask[i] * 1.6 - 0.3, 0, 1) : 0;
       const l = [half + 5, half + 13, half + BARRIER * 0.5, half + BARRIER - 20 + (noise2(i * 0.11, s * 3) - 0.5) * 8, half + BARRIER - 10][k];
       const v = 0.94 + noise2(i * 0.07 + k * 0.7, s * 9.1) * 0.14;
       return [s * l, v, v, v * 0.98, [0, 1, 1, 1, 0][k] * on];
@@ -360,6 +378,48 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     m.castShadow = !!Q.shadow; m.receiveShadow = true; scene.add(m);
   }
 
+  // pont : tablier large (toute la zone roulable), parapets rayés, poutres et piles
+  if (X) {
+    const k = new Kit(0), DW = half + FENCE + 5, CON = 0xa9a39a, BEAM = 0x7d7a76, YEL = 0xffb703, BLK = 0x1b1b1e, SPAN = 30;
+    for (let i = X.iu - SPAN; i < X.iu + SPAN; i++) {
+      k.quad(P(i, -DW, -0.35), P(i, DW, -0.35), P(i + 1, DW, -0.35), P(i + 1, -DW, -0.35), CON);                       // tablier
+      k.quad(P(i, -DW, -7), P(i + 1, -DW, -7), P(i + 1, DW, -7), P(i, DW, -7), BEAM);                                 // sous-face
+      for (const sd of [-1, 1]) {
+        k.quad(P(i, sd * DW, -7), P(i + 1, sd * DW, -7), P(i + 1, sd * DW, 0), P(i, sd * DW, 0), BEAM);               // rive
+        k.quad(P(i, sd * DW, 0), P(i + 1, sd * DW, 0), P(i + 1, sd * DW, 9), P(i, sd * DW, 9), (i >> 1) % 2 ? YEL : BLK);   // parapet
+        k.quad(P(i, sd * (DW + 2.5), 0), P(i + 1, sd * (DW + 2.5), 0), P(i + 1, sd * (DW + 2.5), 9), P(i, sd * (DW + 2.5), 9), 0x3a3a40);
+        k.quad(P(i, sd * DW, 9), P(i + 1, sd * DW, 9), P(i + 1, sd * (DW + 2.5), 9), P(i, sd * (DW + 2.5), 9), 0xf4f2ec);
+      }
+    }
+    for (const al of [-1, 1]) for (const sd of [-1, 0, 1]) {                                                           // piles de part et d'autre de la route du bas
+      const f = X.iu + al * (half + FENCE + 16) / 10, q = P(f, sd * (DW - 12)), hgt = q[1] - X.low - 7;
+      k.box(13, hgt, 13, CON, q[0], X.low + hgt / 2, q[2], { ry: 0 });
+    }
+    const m = new THREE.Mesh(k.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    m.castShadow = !!Q.shadow; m.receiveShadow = true; scene.add(m);
+  }
+
+  // raccourci : chemin de latérite, murets rayés, flèches à l'entrée
+  if (T.cut) {
+    const C = T.cut, k = new Kit(0), n = Math.ceil(C.len / 12), W = C.w, LAT = TH.laterite || 0xc8612f, YEL = 0xffb703, BLK = 0x1b1b1e;
+    const pt = (t, l, up = 0) => { const x = C.ax + C.ux * C.len * t + C.uy * l, z = C.ay + C.uy * C.len * t - C.ux * l, nr = T.nearest(x, z), ct = T.cutAt(x, z, nr.d), tr = Hh[nr.i]; const o = [x, (ct ? tr + (ct.h - tr) * ct.k : tr) + up, z]; o.d = nr.d; return o; };
+    for (let j = 1; j < n - 1; j++) {
+      const t0 = j / n, t1 = (j + 1) / n, a = pt(t0, -W, 0.45), b = pt(t0, W, 0.45), c = pt(t1, W, 0.45), d = pt(t1, -W, 0.45), m = pt((t0 + t1) / 2, 0);
+      if (m.d < half - 6) continue;                                              // sur le bitume : rien à dessiner
+      k.quad(a, d, c, b, j % 2 ? LAT : 0xb9552a);
+      for (const sd of [-1, 1]) {
+        const q0 = pt(t0, sd * (W + 3)), q1 = pt(t1, sd * (W + 3)); if (Math.min(q0.d, q1.d) < half + BARRIER - 4) continue;   // murets seulement hors de la zone roulable de la piste
+        const col = (j >> 1) % 2 ? YEL : BLK;
+        k.quad([q0[0], q0[1], q0[2]], [q1[0], q1[1], q1[2]], [q1[0], q1[1] + 9, q1[2]], [q0[0], q0[1] + 9, q0[2]], col);
+        const r0 = pt(t0, sd * (W + 7)), r1 = pt(t1, sd * (W + 7));
+        k.quad([q0[0], q0[1] + 9, q0[2]], [q1[0], q1[1] + 9, q1[2]], [r1[0], r1[1] + 9, r1[2]], [r0[0], r0[1] + 9, r0[2]], 0xf4f2ec);
+        k.quad([r0[0], r0[1], r0[2]], [r1[0], r1[1], r1[2]], [r1[0], r1[1] + 9, r1[2]], [r0[0], r0[1] + 9, r0[2]], col);
+      }
+    }
+    const m = new THREE.Mesh(k.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    m.name = 'raccourci'; m.receiveShadow = true; scene.add(m);
+  }
+
   // tunnels : galerie couverte au-dessus de la piste (décor seul : la route reste sur un seul niveau, aucune physique en plus).
   // Les parois sont au-delà de la zone roulable (half + FENCE), le plafond bien au-dessus de la caméra.
   if (T.tunnels && T.tunnels.length) {
@@ -429,6 +489,8 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   // pose un modèle ; ang = direction (repère du jeu) vers laquelle regarde sa façade
   const lamps = [];
   function place(key, x, z, ang, o = {}) {
+    if (key !== 'hill' && inCross(x, z, 150)) return null;      // rien dans l'emprise du pont
+    if (T.cut && key !== 'hill') { const ct = T.cutAt(x, z, 999); if (ct && Math.abs(ct.l) < T.cut.w + 30) return null; }   // ni dans le raccourci
     if (seaS && seaS(x, z) > (key === 'hill' ? -400 : -14)) return null;
     const v = o.v ?? Math.floor(R() * (Q.tier === 'low' ? Math.min(2, CAT[key].length) : CAT[key].length)), mdl = getModel(key, v), s = o.s || 1, r = (o.r ?? mdl.rad ?? 6) * s;
     if (!o.force && !free(x, z, r, o.minTrack ?? half + BARRIER + 4 + Math.min(r, 20))) return null;
@@ -616,10 +678,19 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
       if (mdl.fixed) ms.push(instances(mdl.fixed, veg ? mVeg : mSolid, items.map(it => ({ ...it, color: it.shade })), { cast, receive: !far, tint: items.some(it => it.shade != null) }));
       if (mdl.tint) ms.push(instances(mdl.tint, mSolid, items, { cast, receive: true, tint: true }));
       for (const m of ms) scene.add(m);
-      if (!KEEP.has(key)) {
+      if (!far) {
         let mx = 0, mz = 0; for (const it of items) { mx += it.x; mz += it.z; } mx /= items.length; mz /= items.length;
         let rad = 0; for (const it of items) rad = Math.max(rad, Math.hypot(it.x - mx, it.z - mz));
-        if (rad < 1100) lods.push({ ms, x: mx, z: mz, d: (SMALL.has(key) ? 1300 : 2500) * lodK + rad });
+        if (rad < 1100) {
+          // version allégée affichée au-delà d'une certaine distance (les ombres ne portent pas si loin)
+          const lm = [], lf = mdl.fixed && simplify(mdl.fixed), lt = mdl.tint && simplify(mdl.tint);
+          if (lf || lt) {
+            if (mdl.fixed) lm.push(instances(lf || mdl.fixed, veg ? mVeg : mSolid, items.map(it => ({ ...it, color: it.shade })), { cast: false, receive: false, tint: items.some(it => it.shade != null) }));
+            if (mdl.tint) lm.push(instances(lt || mdl.tint, mSolid, items, { cast: false, receive: false, tint: true }));
+            for (const m of lm) { m.visible = false; scene.add(m); }
+          }
+          lods.push({ ms, lm, x: mx, z: mz, n: 620 * lodK + rad, d: KEEP.has(key) ? Infinity : (SMALL.has(key) ? 1300 : 2500) * lodK + rad });
+        }
       }
     }
   }
@@ -634,7 +705,11 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
       sky.position.copy(camera.position);
       cloudGroup.rotation.y += dt * 0.004;
       sun.position.set(fx + sunDir.x * 700, sunDir.y * 700, fz + sunDir.z * 700); sun.target.position.set(fx, 0, fz);
-      for (const l of lods) { const v = Math.hypot(l.x - fx, l.z - fz) < l.d; if (l.ms[0].visible !== v) for (const m of l.ms) m.visible = v; }
+      for (const l of lods) {
+        const dd = Math.hypot(l.x - fx, l.z - fz), lodOn = l.lm.length > 0 && dd > l.n, v = dd < l.d && !lodOn, v2 = dd < l.d && lodOn;
+        if (l.ms[0].visible !== v) for (const m of l.ms) m.visible = v;
+        if (l.lm.length && l.lm[0].visible !== v2) for (const m of l.lm) m.visible = v2;
+      }
     }
   };
 }
