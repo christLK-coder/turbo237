@@ -348,3 +348,83 @@ def export(name, outdir):
     me = ob.data
     me.calc_loop_triangles()
     print(f"{name}.glb {os.path.getsize(path)/1024:.1f} KB tris={len(me.loop_triangles) + 2*len(kids)}")
+
+
+# ======================================================================
+# LOT 2 additions (buildings, vehicles, characters, mango tree)
+# ======================================================================
+PALETTE.update({
+    "glass_dark": (0x1C2730, 0.25, 0),
+    "light_red": (0xE0281E, 0.5, 0),
+    "skin": (0x70452A, 0.85, 0),
+    "cloth": (0xFFFFFF, 0.9, 0),       # tintable (characters)
+    "paint": (0xFFFFFF, 0.6, 0),       # tintable (minibus body)
+    "pants": (0x2F4C80, 0.9, 0),
+    "cap": (0xD9402B, 0.85, 0),
+    "rust": (0x8C3A1E, 0.85, 0.2),
+    "block": (0x7C7874, 0.95, 0),
+    "leaf_light": (0x66BA3C, 0.85, 0),
+})
+
+
+def loft(p, rings, mat, caps=True, loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1)):
+    """Skin a list of closed rings (same vertex count each) into a closed shell."""
+    bm = bmesh.new()
+    vr = [[bm.verts.new(v) for v in ring] for ring in rings]
+    n = len(rings[0])
+    for i in range(len(vr) - 1):
+        for k in range(n):
+            bm.faces.new((vr[i][k], vr[i][(k + 1) % n], vr[i + 1][(k + 1) % n], vr[i + 1][k]))
+    if caps:
+        bm.faces.new(list(reversed(vr[0])))
+        bm.faces.new(vr[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    p.add(bm, mat, TRS(loc, rot, scale))
+
+
+def ring_x(x, hw, zb, zt, ct=1.0, cb=0.6, tw=1.0):
+    """8-point chamfered rectangle in the YZ plane at station x (vehicle cross-section).
+    hw half-width, zb/zt bottom/top, ct/cb top/bottom chamfer, tw top-width factor."""
+    return [(x, -hw + cb, zb), (x, hw - cb, zb), (x, hw, zb + cb), (x, hw * tw, zt - ct),
+            (x, hw * tw - ct, zt), (x, -hw * tw + ct, zt), (x, -hw * tw, zt - ct), (x, -hw, zb + cb)]
+
+
+def ring_z(z, rx, ry, n=6, cx=0.0, cy=0.0, phase=0.0):
+    """n-gon ellipse ring in the XY plane at height z (characters, trunks)."""
+    return [(cx + rx * math.cos(phase + 2 * math.pi * k / n), cy + ry * math.sin(phase + 2 * math.pi * k / n), z) for k in range(n)]
+
+
+def blob(p, r, loc, mat, scale=(1, 1, 1), sub=2, amp=0.2, freq=1.3, seed=0, rot=(0, 0, 0), flat=None):
+    """Lumpy leaf mass: icosphere displaced by low-frequency noise. flat = z fraction (-1..1) below which the
+    underside is squashed."""
+    from mathutils import noise
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+    off = Vector((seed * 7.31, seed * 3.17, seed * 5.53))
+    for v in bm.verts:
+        d = v.co.normalized()
+        k = 1.0 + amp * noise.noise(d * freq + off) * 2.0
+        co = d * k
+        if flat is not None and co.z < flat:
+            co.z = flat + (co.z - flat) * 0.35
+        v.co = co * r
+    p.add(bm, mat, TRS(loc, rot, scale))
+
+
+def wheel_y(p, r, w, loc, tyre="dark", hub="chrome", segs=12, side=1):
+    """Car wheel, axle along Y, centred at loc. side = +1/-1: which side the hubcap faces."""
+    with p.at(loc, rot=(R(90), 0, 0)):
+        p.cyl(r, w, (0, 0, 0), mat=tyre, segs=segs, bevel=r * 0.14, c=True)
+        p.cyl(r * 0.62, 0.3, (0, 0, -side * (w / 2 + 0.05)), mat=hub, segs=10, c=True)
+        p.cyl(r * 0.2, 0.3, (0, 0, -side * (w / 2 + 0.3)), mat=tyre, segs=6, c=True)
+
+
+def run(name, outdir=None, offset_x=0.0):
+    """Reload and build prop_<name>; export when outdir is given."""
+    import importlib, sys
+    mod = importlib.import_module("prop_" + name)
+    importlib.reload(mod)
+    ob = mod.build(offset_x)
+    if outdir:
+        export(name, outdir)
+    return ob

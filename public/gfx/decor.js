@@ -8,7 +8,10 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 // s : échelle ; tint : matériau recoloré par instance (murs) ; rot : rotation Y (la façade Blender −Y → +X du jeu)
 const DEFS = {
   boutique: { s: 0.86, tint: 'wall' }, maison: { s: 0.84, tint: 'wall' }, etal: { s: 0.9 }, callbox: { s: 0.9 },
-  benskin: { s: 1, rot: 0 }, palmier: { s: 1 }
+  benskin: { s: 1, rot: 0 }, palmier: { s: 1 },
+  // lot 2
+  immeuble: { s: 1, tint: 'wall' }, immeuble_chantier: { s: 1, tint: 'wall' }, taxi: { s: 1, rot: 0 }, minibus: { s: 1, rot: 0, tint: 'paint' },
+  personnage_a: { s: 1, tint: 'cloth' }, personnage_b: { s: 1, tint: 'cloth' }, manguier: { s: 1 }
 };
 const READY = new Map();
 

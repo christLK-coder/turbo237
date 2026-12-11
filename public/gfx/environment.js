@@ -300,7 +300,9 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     hill: [55, 56, 57].map(s => () => PR.hill(s)), cloud: [58, 59, 60].map(s => () => PR.cloud(s))
   };
   // décor modélisé dans Blender : remplace le procédural dès que le GLB est chargé (sinon repli procédural)
-  for (const [key, glb] of [['boutique', 'boutique'], ['house', 'maison'], ['stall', 'etal'], ['moto', 'benskin'], ['palm', 'palmier']]) if (decorModel(glb)) CAT[key] = [() => decorModel(glb)];
+  const GLB = { boutique: ['boutique'], house: ['maison'], stall: ['etal'], moto: ['benskin'], palm: ['palmier'], imm3: ['immeuble'], imm4: ['immeuble_chantier', 'immeuble'],
+    taxi: ['taxi'], minibus: ['minibus'], person: ['personnage_a', 'personnage_b'], vendor: ['personnage_b'], mango: ['manguier'] };
+  for (const key in GLB) { const ok = GLB[key].filter(n => decorModel(n)); if (ok.length) CAT[key] = ok.map(n => () => decorModel(n)); }
   CAT.callbox = decorModel('callbox') ? [() => decorModel('callbox')] : CAT.parasol;
   const VEG = new Set(['palm', 'coco', 'banana', 'mango', 'flamboyant', 'fromager', 'bush', 'tuft']);
   const NOSHADOW = new Set(['tuft', 'hill', 'cloud', 'person', 'vendor', 'signBoard', 'chevron', 'flag']);
