@@ -81,6 +81,9 @@ sable ne concernent que Mvog-Ada → à généraliser **après validation**.
 5. **Vraies textures téléchargées (CC0)** — embarquer des textures Poly Haven / ambientCG stylisées (sol, murs,
    tôle, bois) au lieu du tout-procédural ; licences dans ASSET_LICENSES.md.
 **Validation** : l'utilisateur joue 3 tours sans gêne visuelle ni sonore.
+**État (2026-12-11)** : points 1, 2, 3 (hauteur) et 5 faits ; 6 premiers modèles Blender de décor intégrés
+(`public/gfx/decor.js`). Restent : point 4 (talus/collines proches), vérification du ramassage des caisses,
+immeubles et véhicules garés encore procéduraux. Captures : `docs/captures/phase-a-bis/`. En attente du retour de test.
 
 ### Phase B — Circuit pilote « vitrine » complet
 **Objectif** : amener Mvog-Ada à un niveau fini de référence (le mètre-étalon des autres circuits).

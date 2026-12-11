@@ -4,6 +4,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { Kit, Decals, instances, instMatrix, rng, noise2, clamp, lerp, canvasTex, asphaltTex, grassTex, dirtTex, sandTex } from './kit.js';
 import * as PR from './props.js';
+import { decorModel } from './decor.js';
 
 const FENCE = 100;                 // doit rester égal à la constante physique de game.js
 const BARRIER = FENCE + 16;        // position visuelle de la barrière (limite + demi-largeur d'un véhicule)
@@ -132,7 +133,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   if (Q.shadow) {
     sun.castShadow = true; sun.shadow.mapSize.set(Q.shadow, Q.shadow);
     const s = sun.shadow.camera; s.left = s.bottom = -300; s.right = s.top = 300; s.near = 50; s.far = 1400;
-    sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.6;
+    sun.shadow.bias = -0.0025; sun.shadow.normalBias = 1.4;
   }
   scene.add(sun, sun.target);
 
@@ -287,6 +288,9 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     taxi: [PR.taxiParked], car: [PR.carParked], minibus: [49, 50].map(s => () => PR.minibus(s)), moto: [() => PR.motoParked(51), () => PR.motoParked(52, true)], cart: [53, 54].map(s => () => PR.handcart(s)),
     hill: [55, 56, 57].map(s => () => PR.hill(s)), cloud: [58, 59, 60].map(s => () => PR.cloud(s))
   };
+  // décor modélisé dans Blender : remplace le procédural dès que le GLB est chargé (sinon repli procédural)
+  for (const [key, glb] of [['boutique', 'boutique'], ['house', 'maison'], ['stall', 'etal'], ['moto', 'benskin'], ['palm', 'palmier']]) if (decorModel(glb)) CAT[key] = [() => decorModel(glb)];
+  CAT.callbox = decorModel('callbox') ? [() => decorModel('callbox')] : CAT.parasol;
   const VEG = new Set(['palm', 'coco', 'banana', 'mango', 'flamboyant', 'fromager', 'bush', 'tuft']);
   const NOSHADOW = new Set(['tuft', 'hill', 'cloud', 'person', 'vendor', 'signBoard', 'chevron', 'flag']);
   const built = new Map(), lists = new Map();
@@ -373,8 +377,8 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     vert: ['palm', 'coco', 'banana', 'fromager', 'mango', 'flamboyant', 'palm']
   };
   const FRONT = {
-    quartier: ['person', 'vendor', 'parasol', 'moto', 'taxi', 'car', 'cart', 'pole', 'bush', 'person', 'vendor', 'minibus'],
-    carrefour: ['taxi', 'taxi', 'moto', 'moto', 'minibus', 'person', 'vendor', 'parasol', 'taxi'],
+    quartier: ['person', 'vendor', 'callbox', 'parasol', 'moto', 'taxi', 'car', 'cart', 'pole', 'bush', 'person', 'vendor', 'minibus'],
+    carrefour: ['taxi', 'taxi', 'moto', 'moto', 'minibus', 'person', 'vendor', 'callbox', 'taxi'],
     marche: ['stall', 'stall', 'parasol', 'vendor', 'person', 'cart', 'stall', 'parasol'],
     residentiel: ['wall'], stade: ['flag'], vert: ['bush', 'rock', 'banana', 'bush', 'bush']
   };
@@ -391,6 +395,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
       case 'person': case 'vendor': return { key, ang: 'rand', gap: 14 + R() * 26, color: cloth(), s: 1.05 };
       case 'stall': return { key, gap: 26 + R() * 8, color: pick([0xffffff, 0x4a90d9, 0xe6b422, 0x5fb36a, 0xe07a5f]), jit: 0.3 };
       case 'parasol': return { key, gap: 24 + R() * 14, color: pick([0xe63946, 0xffb703, 0x1d8cf8, 0x2ec4b6, 0xffffff, 0xf15bb5]), ang: 'rand' };
+      case 'callbox': return { key, gap: 30 + R() * 14, cells: ['shop1'], color: 0xffb703, jit: 0.3 };
       case 'wall': return { key, ang: 'along', gap: R() < 0.12 ? 44 : 19.4, color: pick([0xe9dcc4, 0xe9dcc4, 0xd9c7a8, 0xcfd8dc]), r: 4 };
       case 'flag': return { key, gap: 46, color: [0xffb703, 0x1b1b1e][flagN++ % 2], ang: 'along' };
       default: return { key, gap: 60 + R() * 60 };
