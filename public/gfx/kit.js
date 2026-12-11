@@ -198,8 +198,8 @@ export function canvasTex(w, h, draw, { repeat = false, aniso = 4, nearest = fal
 // Principe : aplats francs + touches de pinceau larges (ellipses orientées, bords nets) + quelques
 // motifs dessinés (fissures, cailloux, brins). Aucun bruit pixel. Tout est raccordable (tuilable).
 // Les dessins sont exprimés dans un repère 512×512 ; `res` (256/512/1024) ne change que la finesse.
-function paintTex(res, aniso, draw) {
-  return canvasTex(res, res, c => {
+function paintTex(res, aniso, draw, detail) {
+  const tex = canvasTex(res, res, c => {
     const k = res / 512, W = 512;
     c.scale(k, k); c.lineCap = 'round'; c.lineJoin = 'round';
     // répète le tracé de l'autre côté quand il dépasse un bord → raccord parfait
@@ -223,6 +223,23 @@ function paintTex(res, aniso, draw) {
     };
     draw({ c, W, dab, wash, stroke, wrap });
   }, { repeat: true, aniso });
+  if (detail) addDetail(tex, detail, res);
+  return tex;
+}
+
+// Matière : fond une vraie texture CC0 (public/textures/, voir docs/ASSET_LICENSES.md) dans la peinture, en
+// lumière douce. On garde le dessin peint lisible, la photo n'apporte que le grain de la matière.
+// Chargement local et asynchrone : si l'image manque, la texture peinte seule reste affichée.
+function addDetail(tex, [name, alpha, mode = 'soft-light'], res) {
+  const im = new Image();
+  im.onload = () => {
+    const cv = tex.image, c = cv.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = alpha; c.globalCompositeOperation = mode;
+    c.drawImage(im, 0, 0, cv.width, cv.height);
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    tex.needsUpdate = true;
+  };
+  im.src = 'textures/' + name + (res <= 512 ? '_512' : '') + '.jpg';
 }
 
 // asphalte : gris bleuté clair et calme (la route doit rester LISIBLE), longues touches dans le sens
@@ -250,7 +267,7 @@ export function asphaltTex(aniso, res = 512) {
       const x = r() * W, y = r() * W, q = 0.9 + r() * 1.1;
       dab(x + 0.7, y + 0.8, q, q * 0.8, 0, 'rgba(84,86,110,0.4)'); dab(x, y, q, q * 0.8, 0, 'rgba(184,182,196,0.6)');
     }
-  });
+  }, ['asphalt', 0.28]);
 }
 
 // herbe : aplats de verts francs, touffes de brins en éventail, petites fleurs
@@ -279,7 +296,7 @@ export function grassTex(aniso, res = 512) {
       const x = r() * W, y = r() * W, col = r() < 0.6 ? '#fff6dc' : '#ffe14d';
       dab(x + 0.8, y + 1.2, 3, 2.6, 0, 'rgba(38,112,52,0.45)'); dab(x, y, 2.8, 2.8, 0, col); dab(x, y, 1.1, 1.1, 0, '#ffb703');
     }
-  });
+  }, ['grass', 0.45]);
 }
 
 // terre battue / latérite : texture claire (teintée ensuite par la couleur des sommets),
@@ -308,7 +325,7 @@ export function dirtTex(aniso, res = 512) {
       let x = r() * W, y = r() * W; const pts = [[x, y]]; for (let k = 0; k < 3; k++) { x += (r() - 0.5) * 30; y += (r() - 0.5) * 30; pts.push([x, y]); }
       stroke(pts, 'rgba(140,100,106,0.4)', 1.6);
     }
-  });
+  }, ['laterite', 0.4]);
 }
 
 // sable (bacs de dégagement, plages) : crème dorée, rides de vent dessinées, coquillages/cailloux rares
@@ -324,5 +341,5 @@ export function sandTex(aniso, res = 512) {
       stroke(pts.map(p => [p[0], p[1] + 3]), 'rgba(255,246,206,0.5)', 2.6); stroke(pts, 'rgba(198,150,92,0.42)', 2.6);
     }
     for (let i = 0; i < 18; i++) { const x = r() * W, y = r() * W, s = 2 + r() * 3; dab(x + 1, y + 1.4, s, s * 0.8, 0, 'rgba(170,120,80,0.5)'); dab(x, y, s, s * 0.75, r() * 3, r() < 0.5 ? '#fff4dc' : '#d9b48a'); }
-  });
+  }, ['sand', 0.45]);
 }
