@@ -15,7 +15,7 @@
     },
     {
       name: 'Serpent du Mont Fébé', width: 150,      // montagne : fortes pentes, épingles
-      relief: [82, 2, 1.1, 3, -0.6], ramps: [[0.11, 6]],
+      relief: [82, 2, 1.1, 3, -0.6], ramps: [[0.11, 6]], tunnels: [[0.4, 0.47]],
       pts: [[0, 0], [800, -60], [1400, 200], [1550, 700], [1200, 1050], [800, 850], [450, 1150],
             [600, 1600], [100, 1900], [-450, 1650], [-500, 1100], [-150, 800], [-550, 450], [-400, 100]]
     },
@@ -33,7 +33,7 @@
     },
     {
       name: 'Bastos by Night', width: 190,           // ville de nuit : large, rapide, lampadaires
-      relief: [30, 2, 2.1, 3, 0.4], ramps: [[0.2, 8]],
+      relief: [30, 2, 2.1, 3, 0.4], ramps: [[0.2, 8]], tunnels: [[0.66, 0.72]],
       pts: [[0, 0], [1000, 0], [1800, -300], [2500, 100], [2600, 800], [2000, 1200], [1300, 900], [700, 1300],
             [900, 1900], [200, 2200], [-500, 1800], [-300, 1100], [-800, 600], [-500, 100]]
     }
@@ -146,18 +146,18 @@
     // tremplins : rampe de 60 unités de long sur la partie centrale de la piste
     const ramps = (def.ramps || []).map(([f, lip]) => ({ i0: Math.round(f * N), n: 6, lip, lat: def.width / 2 * 0.6 }));
     // hauteur de la rampe sous le point (x, y) proche de l'indice idx (0 hors rampe)
-    function rampH(x, y, idx) {
+    function rampH(x, y, idx, slope) {
       for (const r of ramps) {
         const di = idx - r.i0; if (di < -1 || di > r.n) continue;
         const q = pts[idx], d = dir[idx], dx = x - q[0], dy = y - q[1];
         const sAlong = di + (dx * d[0] + dy * d[1]) / (L / N); if (sAlong <= 0 || sAlong > r.n) continue;
         if (Math.abs(dy * d[0] - dx * d[1]) > r.lat) continue;
-        return r.lip * Math.pow(sAlong / r.n, 1.5);
+        return slope ? r.lip * 1.5 * Math.sqrt(sAlong / r.n) / (r.n * L / N) : r.lip * Math.pow(sAlong / r.n, 1.5);
       }
       return 0;
     }
 
-    return { name: def.name, w: def.width, pts, dir, N, L, bounds: { minX, minY, maxX, maxY }, nearest, trees, objects, boxes, height, ramps, rampH };
+    return { name: def.name, w: def.width, pts, dir, N, L, bounds: { minX, minY, maxX, maxY }, nearest, trees, objects, boxes, height, ramps, rampH, tunnels: def.tunnels || [] };
   }
 
   root.TRACKS = TRACKS;

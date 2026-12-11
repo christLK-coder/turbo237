@@ -206,13 +206,22 @@ function endRace() {
 }
 
 wss.on('connection', ws => {
-  const p = { id: nextId++, ws, name: 'Pilote', color: COLORS[0], vehicle: 0, pilot: 0, joined: false, racing: false, fin: false, s: null, points: 0, wins: 0, item: null };
+  let p = { id: nextId++, ws, token: Math.random().toString(36).slice(2) + Date.now().toString(36), name: 'Pilote', color: COLORS[0], vehicle: 0, pilot: 0, joined: false, racing: false, fin: false, s: null, points: 0, wins: 0, item: null };
   players.set(p.id, p);
-  send(ws, { t: 'welcome', id: p.id, colors: COLORS });
+  send(ws, { t: 'welcome', id: p.id, token: p.token, colors: COLORS });
 
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     switch (m.t) {
+      case 'resume': { // retour après une coupure : on reprend sa place (points, course en cours) au lieu d'en créer une nouvelle
+        const old = players.get(m.id | 0);
+        if (!old || old === p || !old.gone || old.token !== m.token || p.joined) return send(ws, { t: 'resumeFail' });
+        clearTimeout(old.goneT); old.gone = false; old.ws = ws; players.delete(p.id); p = old;
+        send(ws, { t: 'resumed', id: p.id, phase });
+        console.log(`🔁 ${p.name} est revenu`);
+        broadcast(lobbyMsg());
+        break;
+      }
       case 'join': {
         if (p.joined) return;
         if (humans().length >= MAX_PLAYERS) return send(ws, { t: 'full' });
@@ -339,11 +348,20 @@ wss.on('connection', ws => {
   });
 
   ws.on('close', () => {
-    players.delete(p.id);
-    if (p.joined) console.log(`➖ ${p.name} est parti`);
-    pickHost(); syncBots();
-    broadcast({ t: 'left', id: p.id });
-    broadcast(lobbyMsg());
+    if (p.ws !== ws) return;                               // connexion déjà remplacée par une reprise
+    const me = p, drop = () => {
+      if (me.ws) return;                                   // revenu entre-temps
+      players.delete(me.id);
+      if (me.joined) console.log(`➖ ${me.name} est parti`);
+      pickHost(); syncBots();
+      broadcast({ t: 'left', id: me.id });
+      broadcast(lobbyMsg());
+    };
+    me.ws = null;
+    if (!me.joined) return drop();
+    // coupure réseau : on garde sa place 15 s (voiture à l'arrêt) pour lui laisser le temps de revenir
+    me.gone = true; if (me.s) { me.s[4] = 0; me.s[5] = 0; }
+    me.goneT = setTimeout(drop, 15000);
   });
 });
 

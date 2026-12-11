@@ -184,6 +184,19 @@ Windows tombe vers 31 ms (simulation à ~65 % du temps réel, diffusion à ~10 H
 
 ---
 
+### Passe de vérification (2026-12-11)
+Mesuré par tests automatiques (`scripts/test-*.js`) :
+- IA : 6 circuits + 3 niveaux, toutes finissent, restent dans la zone roulable (Facile : humain 1er ; Difficile : humain 3e/6).
+- Tour complet au pilote automatique sur les 6 circuits, sans erreur ; il frôle la barrière sur Kribi et Mbalmayo.
+- Saut vu par un autre joueur : corrigé (vitesse de décollage calculée sur la pente, indépendante des images/seconde).
+- 8 véhicules en course : roues qui tournent, posés au sol.
+- Reconnexion : place gardée 15 s, reprise sans doublon, mauvais jeton refusé (Phase I, partiel).
+- QR code maison (`public/qr.js`) relu par un décodeur indépendant (Phase H, partiel). Tunnels décoratifs : Mont Fébé, Bastos.
+- Fluidité sur Intel UHD 620, 1280×720 : basse ≈ 47 i/s ; moyenne ≈ 26–28 i/s (après ombres 1 image sur 2 et masquage du décor
+  lointain) ; haute non mesurée. **Reste Phase J** : modèles allégés à distance, test sur vrai téléphone.
+**Reste à faire** : ponts/passages superposés/raccourcis (physique multi-niveaux), lissage réseau à distance + essai par internet,
+polissage des écrans (résultats, championnat, compte à rebours), suspension animée, drift/bélier des IA.
+
 ## 3. Barre de qualité « Beach Buggy » (références à viser)
 
 - **Lisibilité** avant tout : on comprend la route, les adversaires, les objets en un coup d'œil.

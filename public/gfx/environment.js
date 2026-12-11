@@ -360,6 +360,35 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     m.castShadow = !!Q.shadow; m.receiveShadow = true; scene.add(m);
   }
 
+  // tunnels : galerie couverte au-dessus de la piste (décor seul : la route reste sur un seul niveau, aucune physique en plus).
+  // Les parois sont au-delà de la zone roulable (half + FENCE), le plafond bien au-dessus de la caméra.
+  if (T.tunnels && T.tunnels.length) {
+    const kn = new Kit(0), k = new Kit(0), WALL = 0x8d8f99, ROOF = 0x6f717b, OUT = 0x7a7468, YEL = 0xffb703, BLK = 0x1b1b1e, LIGHT = 0xfff2c0;
+    const lw = half + FENCE + 7, H1 = 40, H2 = 62, cw = lw - 34;            // paroi, haut de paroi, plafond, largeur du plafond plat
+    for (const [f0, f1] of T.tunnels) {
+      const i0 = Math.round(f0 * N), i1 = Math.round(f1 * N);
+      for (let i = i0; i < i1; i++) {
+        for (const sd of [-1, 1]) {
+          k.quad(P(i, sd * lw, 0), P(i + 1, sd * lw, 0), P(i + 1, sd * lw, H1), P(i, sd * lw, H1), (i >> 2) % 2 ? WALL : 0x858791);   // paroi
+          k.quad(P(i, sd * lw, H1), P(i + 1, sd * lw, H1), P(i + 1, sd * cw, H2), P(i, sd * cw, H2), ROOF);                          // pan coupé
+          k.quad(P(i, sd * lw, 4), P(i + 1, sd * lw, 4), P(i + 1, sd * lw, 7), P(i, sd * lw, 7), YEL);                                // liseré jaune
+          k.quad(P(i, sd * (lw + 6), 0), P(i + 1, sd * (lw + 6), 0), P(i + 1, sd * (cw + 4), H2 + 8), P(i, sd * (cw + 4), H2 + 8), OUT); // talus extérieur
+        }
+        k.quad(P(i, -cw, H2), P(i + 1, -cw, H2), P(i + 1, cw, H2), P(i, cw, H2), ROOF);                                              // plafond
+        k.quad(P(i, -cw - 4, H2 + 8), P(i + 1, -cw - 4, H2 + 8), P(i + 1, cw + 4, H2 + 8), P(i, cw + 4, H2 + 8), OUT);               // dessus
+        if (i % 6 === 2) for (const l of [-0.45, 0.45]) kn.quad(P(i, l * cw - 5, H2 - 0.6), P(i + 2.5, l * cw - 5, H2 - 0.6), P(i + 2.5, l * cw + 5, H2 - 0.6), P(i, l * cw + 5, H2 - 0.6), LIGHT);   // néons
+      }
+      for (const [ie, dir] of [[i0, -1], [i1, 1]]) {                           // portails : fronton rayé noir et jaune
+        const j = ie + dir * 0.3, NS = 14;
+        for (let b = 0; b < NS; b++) { const l0 = -lw - 6 + b * (2 * lw + 12) / NS, l1 = l0 + (2 * lw + 12) / NS; k.quad(P(j, l0, H2 - 6), P(j, l1, H2 - 6), P(j, l1, H2 + 10), P(j, l0, H2 + 10), b % 2 ? YEL : BLK); }
+        for (const sd of [-1, 1]) k.quad(P(j, sd * lw, 0), P(j, sd * (lw + 8), 0), P(j, sd * (lw + 8), H2 - 6), P(j, sd * lw, H2 - 6), BLK);
+      }
+    }
+    const m = new THREE.Mesh(k.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x34363f }));   // un peu de lumière propre : intérieur lisible
+    m.castShadow = !!Q.shadow; m.receiveShadow = false; scene.add(m);
+    scene.add(new THREE.Mesh(kn.build(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));                          // néons allumés
+  }
+
   // ---------- Décor instancié ----------
   const CAT = {
     palm: [1, 2, 3].map(s => () => PR.palm(s)), coco: [4, 5].map(s => () => PR.coco(s)), banana: [6, 7].map(s => () => PR.banana(s)),
@@ -573,14 +602,25 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
 
   // --- création des maillages instanciés ---
   const CH = 950;
+  // distance d'affichage par lot : les petits objets disparaissent tôt, les bâtiments plus tard, les grands repères jamais
+  const SMALL = new Set(['person', 'vendor', 'stall', 'parasol', 'cart', 'moto', 'callbox', 'tuft', 'bush', 'rock', 'flag', 'wall', 'banana', 'pole', 'lamp', 'tyres', 'car', 'taxi', 'minibus']);
+  const KEEP = new Set(['hill', 'imm3', 'imm4', 'billboard', 'station']);
+  const lodK = Q.tier === 'low' ? 0.6 : Q.tier === 'medium' ? 0.8 : 1, lods = [];
   for (const [id, all] of lists) {
-    const [key, v] = id.split('#'), mdl = getModel(key, +v), veg = VEG.has(key), cast = !!Q.shadow && !NOSHADOW.has(key);
+    const [key, v] = id.split('#'), mdl = getModel(key, +v), veg = VEG.has(key), cast = !!Q.shadow && !NOSHADOW.has(key) && !(Q.tier !== 'high' && SMALL.has(key));
     const far = key === 'hill', chunks = new Map();
     if (far || all.length < 20) chunks.set('', all);
     else for (const it of all) { const ck = Math.floor(it.x / CH) + ':' + Math.floor(it.z / CH); if (!chunks.has(ck)) chunks.set(ck, []); chunks.get(ck).push(it); }
     for (const items of chunks.values()) {
-      if (mdl.fixed) scene.add(instances(mdl.fixed, veg ? mVeg : mSolid, items.map(it => ({ ...it, color: it.shade })), { cast, receive: !far, tint: items.some(it => it.shade != null) }));
-      if (mdl.tint) scene.add(instances(mdl.tint, mSolid, items, { cast, receive: true, tint: true }));
+      const ms = [];
+      if (mdl.fixed) ms.push(instances(mdl.fixed, veg ? mVeg : mSolid, items.map(it => ({ ...it, color: it.shade })), { cast, receive: !far, tint: items.some(it => it.shade != null) }));
+      if (mdl.tint) ms.push(instances(mdl.tint, mSolid, items, { cast, receive: true, tint: true }));
+      for (const m of ms) scene.add(m);
+      if (!KEEP.has(key)) {
+        let mx = 0, mz = 0; for (const it of items) { mx += it.x; mz += it.z; } mx /= items.length; mz /= items.length;
+        let rad = 0; for (const it of items) rad = Math.max(rad, Math.hypot(it.x - mx, it.z - mz));
+        if (rad < 1100) lods.push({ ms, x: mx, z: mz, d: (SMALL.has(key) ? 1300 : 2500) * lodK + rad });
+      }
     }
   }
   const dm = decals.build(layer(new THREE.MeshLambertMaterial({ map: ATLAS }), 3)); if (dm) scene.add(dm);
@@ -594,6 +634,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
       sky.position.copy(camera.position);
       cloudGroup.rotation.y += dt * 0.004;
       sun.position.set(fx + sunDir.x * 700, sunDir.y * 700, fz + sunDir.z * 700); sun.target.position.set(fx, 0, fz);
+      for (const l of lods) { const v = Math.hypot(l.x - fx, l.z - fz) < l.d; if (l.ms[0].visible !== v) for (const m of l.ms) m.visible = v; }
     }
   };
 }

@@ -3,6 +3,7 @@ import * as THREE from './vendor/three.module.js';
 import { VEHICLES, buildVehicle, onVehiclesReady } from './vehicles.js';
 import { PILOTS, pilotFace, onPilotsReady } from './pilots.js';
 import { makeMusic } from './music.js';
+import { drawQR } from './qr.js';
 import './tracks.js';
 import { detectQuality, Kit } from './gfx/kit.js';
 import { buildEnvironment } from './gfx/environment.js';
@@ -111,20 +112,40 @@ onVehiclesReady(() => { if (phase === 'join' || phase === 'lobby') showVehicle()
 fetch('/info').then(r => r.json()).then(i => {
   const urls = i.ips.map(ip => `http://${ip}:${i.port}`);
   $('srv').innerHTML = urls.length ? `Tes amis se connectent à : <span class="url">${urls.join('</span> ou <span class="url">')}</span>` : '';
-  $('lobbyUrl').textContent = urls.join('  ·  ') || location.host;
+  $('lobbyUrl').outerHTML = '<span id="lobbyUrl">' + ((urls.length ? urls : [location.host]).map(u => '<span class="url">' + u + '</span>').join(' ')) + '</span>';
+  // QR code : l'adresse à scanner depuis un téléphone. Si la page est ouverte par un lien public (tunnel), c'est ce lien ;
+  // sinon l'adresse du réseau local (clic sur le QR = adresse suivante quand le PC a plusieurs cartes réseau).
+  const local = /^(localhost|127\.|\[?::1)/.test(location.hostname), isIp = /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname);
+  const list = !local && !isIp ? [location.origin] : [...urls].sort((a, b) => (/\.1:/.test(a) ? 1 : 0) - (/\.1:/.test(b) ? 1 : 0));
+  if (!local && isIp) { const k = list.indexOf(location.origin); if (k > 0) list.unshift(list.splice(k, 1)[0]); }
+  let qi = 0;
+  const showQR = () => { const u = list[qi % list.length]; for (const id of ['qr', 'qr2']) { const ok = u && drawQR($(id), u, 4); $(id).parentNode.style.display = ok ? '' : 'none'; $(id).title = u || ''; } for (const id of ['qrUrl', 'qrUrl2']) $(id).textContent = u || ''; };
+  for (const id of ['qr', 'qr2']) $(id).onclick = () => { qi++; showQR(); };
+  showQR();
 }).catch(() => {});
 
 // ================= RÉSEAU =================
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
   ws.onmessage = e => handle(JSON.parse(e.data));
-  ws.onclose = () => { $('joinErr').textContent = 'Connexion perdue. Recharge la page.'; if (phase !== 'join') setTimeout(() => location.reload(), 1500); };
+  ws.onclose = () => {
+    if (phase === 'join') { $('joinErr').textContent = 'Connexion perdue. Recharge la page.'; return; }
+    // coupure en cours de partie : on tente de reprendre sa place pendant 12 s avant de recharger
+    if (!lostAt) lostAt = Date.now();
+    $('netLost').style.display = 'block';
+    if (Date.now() - lostAt > 12000) return location.reload();
+    setTimeout(connect, 900);
+  };
+  ws.onerror = () => {};
 }
+let lostAt = 0, myToken = null;
 const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 
 function handle(m) {
   switch (m.t) {
-    case 'welcome': myId = m.id; COLORS = m.colors; break;
+    case 'welcome': if (lostAt && myToken) { send({ t: 'resume', id: myId, token: myToken }); break; } myId = m.id; myToken = m.token; COLORS = m.colors; break;
+    case 'resumed': lostAt = 0; $('netLost').style.display = 'none'; break;
+    case 'resumeFail': location.reload(); break;
     case 'full': $('joinErr').textContent = 'La partie est pleine (8 pilotes max).'; $('joinBtn').disabled = false; break;
     case 'lobby': lobby = m; if (phase === 'join' && m.players.some(p => p.id === myId)) { phase = 'lobby'; show('s-lobby'); } renderLobby(); break;
     case 'go': startRace(m); break;
@@ -833,7 +854,7 @@ class Race {
     const g = this.track.rampH(c.x, c.y, idx), gPrev = c.gPrev || 0; c.gPrev = g;
     let z = c.z || 0, vz = c.vz || 0;
     if (!c.air) {
-      if (g >= gPrev - 0.5) { c.vz = clamp((g - gPrev) / dt, 0, speed * 0.3); c.z = g; return false; }   // au sol : suit la rampe
+      if (g >= gPrev - 0.5) { c.vz = clamp(this.track.rampH(c.x, c.y, idx, true) * speed, 0, speed * 0.3); c.z = g; return false; }   // au sol : suit la rampe
       c.air = true; c.airT = 0; z = gPrev;                                                              // le sol se dérobe (lèvre) : décollage
     }
     vz -= GRAVITY * dt; z += vz * dt; c.airT += dt;
@@ -1171,6 +1192,7 @@ class Race {
     }
     if (!me) this.env.update(frame, this.camera, this.camera.position.x, this.camera.position.z);
     this.adaptQuality(frame);
+    if (Q.shadow && Q.tier !== 'high') { this.renderer.shadowMap.autoUpdate = false; this.renderer.shadowMap.needsUpdate = (this.frameN = (this.frameN | 0) + 1) % 2 === 0; }   // qualité moyenne : ombres recalculées une image sur deux
     this.renderer.render(this.scene, this.camera);
   }
 

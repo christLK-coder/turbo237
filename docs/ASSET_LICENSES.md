@@ -23,6 +23,7 @@ utilisation commerciale. Les outils externes (non redistribués dans le jeu) son
 | `public/models/vehicles/*.glb` (8 véhicules jouables : taxi, benskin, bus, v8, buggy, gt, pickup, monster) — sources `assets-source/blender/vehicules.blend` + scripts `veh_*.py` | Projet TURBO 237 (modélisé dans Blender via le pipeline MCP) | — | Propriété du projet | — | 2026-12-11 |
 | `public/models/pilots/*.glb` (8 pilotes fictifs originaux : tonton, mama, sapeur, piment, dj, coach, mamie, capitaine) — sources `assets-source/blender/vehicules.blend` + `scripts/pilots.py` | Projet TURBO 237 (modélisé dans Blender via le pipeline MCP) | — | Propriété du projet | — | 2026-12-11 |
 | `public/music.js` (musiques de menu et de course, synthétisées à l'exécution — compositions originales du projet) | Projet TURBO 237 | — | Propriété du projet | — | 2026-12-11 |
+| `public/qr.js` (générateur de QR code écrit pour le projet) | Projet TURBO 237 | — | Propriété du projet | — | 2026-12-11 |
 | `public/models/gate.glb` (portique départ/arrivée) | Projet TURBO 237 (modélisé dans Blender via le pipeline MCP) | — | Propriété du projet | — | 2026-12-09 |
 | `public/models/grandstand.glb` (tribune spectateurs) | Projet TURBO 237 (modélisé dans Blender via le pipeline MCP) | — | Propriété du projet | — | 2026-12-09 |
 | Three.js r170 (`public/vendor/three.module.js`, GLTFLoader, BufferGeometryUtils) | three.js | https://threejs.org | MIT | Voir en-têtes | 2026-12-08 |
