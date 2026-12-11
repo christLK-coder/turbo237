@@ -537,3 +537,365 @@ def run3(name, outdir=None, offset_x=0.0):
     if outdir:
         export3(name, outdir)
     return ob
+
+
+# ======================================================================
+# VEHICLES (playable hero assets): body + separate wheel objects
+# ======================================================================
+# Own palette: the standard material names of the game loader (paint/glass/tyre/rim/...).
+VPAL = {
+    "paint": (0xFFFFFF, 0.45, 0.0),        # recoloured by the game
+    "glass": (0x1B2836, 0.2, 0.0),
+    "tyre": (0x151517, 0.9, 0.0),
+    "rim": (0xC8CDD2, 0.4, 0.4),
+    "chrome": (0xDCE1E6, 0.25, 0.6),
+    "light_front": (0xFFF2C2, 0.3, 0.0),
+    "light_rear": (0xE3201B, 0.4, 0.0),
+    "dark": (0x2A2A2E, 0.8, 0.0),
+    "taxi_yellow": (0xF7B500, 0.5, 0.0),
+    "cargo": (0x2E7FD0, 0.85, 0.0),        # blue tarp / bundle
+    "skin": (0x70452A, 0.85, 0.0),
+    "accent": (0xF8C41C, 0.55, 0.0),       # game yellow (helmets, decals, stripes)
+    "plantain": (0x7DB43A, 0.8, 0.0),
+    "sack": (0xD9C592, 0.95, 0.0),
+    "flame": (0xF57A1A, 0.6, 0.0),
+    "engine": (0x8D969E, 0.45, 0.5),
+    "seat": (0x9A4A2A, 0.85, 0.0),
+    "trim": (0xECE6D6, 0.6, 0.0),          # cream trim (bus upper body)
+}
+VSLOT = {"taxi": 0, "benskin": 1, "bus": 2, "v8": 3, "buggy": 4, "gt": 5, "pickup": 6, "monster": 7}
+VSTEP = 70.0
+
+
+def VM(name):
+    m = bpy.data.materials.get(name)
+    if m is None:
+        m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    hexc, rough, metal = VPAL[name] if name in VPAL else PALETTE[name]
+    b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    col = srgb(hexc)
+    b.inputs["Base Color"].default_value = (*col, 1)
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Metallic"].default_value = metal
+    m.diffuse_color = (*col, 1)
+    return m
+
+
+def _vfinalize(me, mats, sharp=50):
+    """Flip inward islands is done by the caller; here: materials + sharp edges + weighted normals."""
+    for mn in mats:
+        me.materials.append(VM(mn))
+    me.set_sharp_from_angle(angle=R(sharp))
+
+
+def _weld_normals(ob):
+    mod = ob.modifiers.new("wn", "WEIGHTED_NORMAL")
+    mod.keep_sharp = True
+    mod.weight = 60
+    with bpy.context.temp_override(object=ob, active_object=ob, selected_objects=[ob]):
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
+def _tris(me):
+    me.calc_loop_triangles()
+    return len(me.loop_triangles)
+
+
+class Veh(Prop):
+    """Vehicle builder. Body = Prop primitives (object '<id>_body'); wheels = separate objects
+    '<id>_wheel_xx' with their origin on the axle. Everything lives in collection '<id>',
+    shifted by VSLOT * VSTEP along Y in the .blend (removed at export)."""
+
+    def __init__(s, vid, seed=1):
+        Prop.__init__(s, vid, seed)
+        s.vid = vid
+        s.off = Vector((0, VSLOT.get(vid, 0) * VSTEP, 0))
+        s.wheels = []
+
+    def finish(s, sharp=50):
+        bm = s.bm
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.faces.index_update()
+        seen = set(); flip = []
+        for f0 in bm.faces:
+            if f0.index in seen: continue
+            stack = [f0]; seen.add(f0.index); vol = 0; isl = []
+            while stack:
+                f = stack.pop(); isl.append(f); v = f.verts
+                for i in range(1, len(v) - 1):
+                    vol += v[0].co.dot(v[i].co.cross(v[i + 1].co))
+                for e in f.edges:
+                    for g in e.link_faces:
+                        if g.index not in seen: seen.add(g.index); stack.append(g)
+            if vol < 0: flip += isl
+        if flip:
+            bmesh.ops.reverse_faces(bm, faces=flip)
+        nb = sum(1 for e in bm.edges if len(e.link_faces) != 2)
+        me = bpy.data.meshes.new(s.vid + "_body")
+        bm.to_mesh(me)
+        bm.free()
+        bpy.data.meshes.remove(s.tmp)
+        _vfinalize(me, s.mats, sharp)
+        ob = bpy.data.objects.new(s.vid + "_body", me)
+        s.col.objects.link(ob)
+        _weld_normals(ob)
+        ob.location = s.off
+        xs = [v.co for v in me.vertices]
+        mn = Vector((min(v.x for v in xs), min(v.y for v in xs), min(v.z for v in xs)))
+        mx = Vector((max(v.x for v in xs), max(v.y for v in xs), max(v.z for v in xs)))
+        wt = [(w.name.split("_", 1)[1], _tris(w.data)) for w in s.wheels]
+        allm = list(s.mats)
+        for w in s.wheels:
+            for m in w.data.materials:
+                if m.name not in allm: allm.append(m.name)
+        print(f"{s.vid}: body tris={_tris(me)} open_edges={nb} dims={mx.x-mn.x:.1f}x{mx.y-mn.y:.1f}x{mx.z-mn.z:.1f} "
+              f"min={tuple(round(a,1) for a in mn)} max={tuple(round(a,1) for a in mx)} wheels={wt} mats({len(allm)})={allm}")
+        return ob
+
+    def wheel(s, wname, r, w, loc, side=1, segs=12, tyre="tyre", rim="rim", spoke2="dark", cap="rim", rimr=0.62,
+              capr=0.22, dish=None, knob=0.0, spoke_every=2, tread=None, both=False):
+        """Lathed wheel, axle along Y, origin at its centre. side=+1: hub faces +Y (left side of the car).
+        spokes = alternate wedges rim / spoke2 so the rotation is visible. knob: alternate tread radius (lugs).
+        both=True: hub design on both faces (motorbike wheels)."""
+        dish = w * 0.22 if dish is None else dish
+        b = w * 0.2
+        h = w / 2
+        # (radius factor, y, material of the band towards the next ring, knob weight)
+        if both:
+            prof = [(capr, -h + dish * 0.3, "SP", 0), (rimr * 0.93, -h + dish, rim, 0), (rimr, -h * 0.8, tyre, 0),
+                    (1.0, -h * 0.42, tread or tyre, 1), (1.0, h * 0.42, tyre, 1), (rimr, h * 0.8, rim, 0),
+                    (rimr * 0.93, h - dish, "SP", 0), (capr, h - dish * 0.3, cap, 0)]
+        else:
+            prof = [(0.5, -h, tyre, 0), (0.86, -h, tyre, 0.5), (1.0, -h + b, tread or tyre, 1), (1.0, h - b, tyre, 1), (0.86, h, tyre, 0.5),
+                    (rimr, h - 0.02, rim, 0), (rimr * 0.93, h - dish, "SP", 0), (capr, h - dish * 0.45, cap, 0),
+                    (capr * 0.92, h + 0.12, None, 0)]
+        mats = []
+        def mi(m):
+            if m not in mats: mats.append(m)
+            return mats.index(m)
+        bm = bmesh.new()
+        rings = []
+        for (rf, y, m, kw) in prof:
+            ring = []
+            for k in range(segs):
+                a = 2 * math.pi * (k + 0.5) / segs
+                rr = r * rf * (1 - knob * kw * (k % 2))
+                ring.append(bm.verts.new((rr * math.cos(a), side * y, rr * math.sin(a))))
+            rings.append(ring)
+        # the polygon's lowest point must touch the ground exactly (z = -r under the axle)
+        k0 = r / -min(v.co.z for v in bm.verts)
+        for v in bm.verts:
+            v.co.x *= k0; v.co.z *= k0
+        for j in range(len(prof) - 1):
+            m = prof[j][2]
+            for k in range(segs):
+                f = bm.faces.new((rings[j][k], rings[j][(k + 1) % segs], rings[j + 1][(k + 1) % segs], rings[j + 1][k]))
+                if m == "SP":
+                    f.material_index = mi(rim if (k % spoke_every == 0) else spoke2)
+                else:
+                    f.material_index = mi(m)
+        f = bm.faces.new(rings[0]); f.material_index = mi(cap if both else prof[0][2])
+        f = bm.faces.new(list(reversed(rings[-1]))); f.material_index = mi(cap)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        vol = 0
+        for f in bm.faces:
+            v = f.verts
+            for i in range(1, len(v) - 1):
+                vol += v[0].co.dot(v[i].co.cross(v[i + 1].co))
+        if vol < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        for f in bm.faces:
+            f.smooth = True
+        name = s.vid + "_" + wname
+        me = bpy.data.meshes.new(name)
+        bm.to_mesh(me); bm.free()
+        _vfinalize(me, mats, 40)
+        ob = bpy.data.objects.new(name, me)
+        s.col.objects.link(ob)
+        _weld_normals(ob)
+        ob.location = Vector(loc) + s.off
+        s.wheels.append(ob)
+        return ob
+
+    def wheels4(s, r, w, fx, rx, y, rr=None, rw=None, ry=None, **kw):
+        """Four wheels: front axle at x=fx, rear at x=rx, track half-width y (to the wheel centre)."""
+        rr = r if rr is None else rr; rw = w if rw is None else rw; ry = y if ry is None else ry
+        s.wheel("wheel_fl", r, w, (fx, y, r), side=1, **kw)
+        s.wheel("wheel_fr", r, w, (fx, -y, r), side=-1, **kw)
+        s.wheel("wheel_rl", rr, rw, (rx, ry, rr), side=1, **kw)
+        s.wheel("wheel_rr", rr, rw, (rx, -ry, rr), side=-1, **kw)
+
+
+def _inset2(prof, d):
+    """Offset a 2D polygon (x, z) inwards by d (miter, clamped)."""
+    n = len(prof)
+    area = sum(prof[i][0] * prof[(i + 1) % n][1] - prof[(i + 1) % n][0] * prof[i][1] for i in range(n))
+    sg = 1.0 if area > 0 else -1.0
+    out = []
+    for i in range(n):
+        p0 = Vector(prof[i - 1][:2]); p1 = Vector(prof[i][:2]); p2 = Vector(prof[(i + 1) % n][:2])
+        e1 = (p1 - p0).normalized(); e2 = (p2 - p1).normalized()
+        n1 = Vector((e1.y, -e1.x)) * sg; n2 = Vector((e2.y, -e2.x)) * sg
+        m = n1 + n2
+        m = n1 if m.length < 1e-6 else m.normalized()
+        k = 1.0 / max(0.6, m.dot(n1))
+        q = p1 - m * d * k
+        out.append((q.x, q.y))
+    return out
+
+
+def slab(p, prof, hw, mat, c=0.8, d=None, steps=2, inner=(), deform=None, capmat=None, loc=(0, 0, 0), rot=(0, 0, 0)):
+    """Side profile (x, z[, edge material]) extruded across Y (-hw..hw) with rounded side edges.
+    c: chamfer depth along Y, d: profile inset at the side face (default c), steps: chamfer segments.
+    inner: extra ring positions as fractions of the flat width (e.g. (0.5, 0) -> -0.5, 0, 0.5) for crown deforms.
+    deform(Vector) -> Vector is applied to every vertex (plan taper, tumblehome, crown).
+    A point's optional 3rd item is the material of the edge starting at that point."""
+    d = c if d is None else d
+    n = len(prof)
+    half = []
+    for k in range(steps + 1):
+        a = (math.pi / 2) * k / steps
+        half.append((hw - c * (1 - math.cos(a)), d * (1 - math.sin(a))))
+    fr = sorted(set([abs(f) for f in inner if abs(f) > 1e-6]), reverse=True)
+    rows = [(-y, ins) for (y, ins) in half] + [(-f * (hw - c), 0) for f in fr]
+    if any(abs(f) < 1e-6 for f in inner):
+        rows.append((0.0, 0))
+    rows += [(f * (hw - c), 0) for f in reversed(fr)] + [(y, ins) for (y, ins) in reversed(half)]
+    bm = bmesh.new()
+    cache = {}
+    vr = []
+    for (y, ins) in rows:
+        if ins not in cache:
+            cache[ins] = _inset2(prof, ins) if ins > 1e-6 else [(q[0], q[1]) for q in prof]
+        ring = []
+        for (x, z) in cache[ins]:
+            co = Vector((x, y, z))
+            if deform:
+                co = Vector(deform(co))
+            ring.append(bm.verts.new(co))
+        vr.append(ring)
+    base = p.mi(mat)
+    em = [p.mi(q[2]) if len(q) > 2 and q[2] else base for q in prof]
+    for j in range(len(vr) - 1):
+        for i in range(n):
+            f = bm.faces.new((vr[j][i], vr[j][(i + 1) % n], vr[j + 1][(i + 1) % n], vr[j + 1][i]))
+            f.material_index = em[i]
+    cm = p.mi(capmat) if capmat else base
+    f = bm.faces.new(list(reversed(vr[0]))); f.material_index = cm
+    f = bm.faces.new(vr[-1]); f.material_index = cm
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    p.add(bm, mat, TRS(loc, rot), keep=True)
+
+
+def arch(xc, zc, r, zb, n=6, rev=False):
+    """Wheel-arch points (x, z) of a circle centre (xc, zc) radius r, cut at height zb; from -x to +x side."""
+    a0 = math.asin(max(-1.0, min(1.0, (zb - zc) / r)))
+    pts = []
+    for k in range(n + 1):
+        a = math.pi - a0 - (math.pi - 2 * a0) * k / n
+        pts.append((xc + r * math.cos(a), zc + r * math.sin(a)))
+    return list(reversed(pts)) if rev else pts
+
+
+def flare(p, x, y, zc, r, w, mat, a0=8, a1=172, n=7, flat=0.45, segs=6):
+    """Chunky wheel-arch flare: flattened tube following the arch."""
+    pts = [(x - r * math.cos(R(a0 + (a1 - a0) * k / (n - 1))), y, zc + r * math.sin(R(a0 + (a1 - a0) * k / (n - 1)))) for k in range(n)]
+    rad = [w * 0.75] + [w] * (n - 2) + [w * 0.75]
+    p.tube(pts, rad, mat=mat, segs=segs, flat=flat)
+
+
+def figure(p, hip, neck, hands, feet, jacket="paint", pants="dark", skin="skin", helmet="accent", visor="dark",
+           head_r=1.75, knee=None, elbow_out=0.9, goggles=False, shoe="dark"):
+    """Seated toy character. hip / neck: (x, z) on the centre line; hands / feet: [(x, y, z) left(+y), right(-y)].
+    knee: (x, z) of the knees (default: forward of the hip)."""
+    hx, hz = hip; nx, nz = neck
+    mx, mz = (hx + nx) / 2 - 0.15, (hz + nz) / 2
+    p.tube([(hx, 0, hz - 0.4), (mx, 0, mz), (nx, 0, nz - 0.9), (nx, 0, nz)], [1.75, 1.8, 2.1, 1.2], mat=jacket, segs=8, flat=0.68)
+    # hips / pants
+    p.ball(1.0, (hx + 0.2, 0, hz - 0.3), mat=pants, scale=(1.7, 2.0, 1.2), sub=1)
+    for i, sy in enumerate((1, -1)):
+        sh = Vector((nx - 0.1, sy * 1.95, nz - 1.0))
+        hd = Vector(hands[i])
+        el = (sh + hd) / 2 + Vector((-0.3, sy * elbow_out, -0.8))
+        p.tube([sh, el, hd], [0.75, 0.62, 0.5], mat=jacket, segs=6)
+        p.ball(0.62, hd, mat=skin, sub=1)
+        ft = Vector(feet[i])
+        kn = Vector((knee[0], sy * 1.5, knee[1])) if knee else Vector(((hx + ft.x) / 2 + 1.4, sy * 1.5, hz + 0.5))
+        p.tube([(hx + 0.3, sy * 1.0, hz - 0.2), kn, ft + Vector((0, 0, 0.7))], [0.95, 0.8, 0.6], mat=pants, segs=6)
+        p.box((1.9, 1.0, 0.8), ft + Vector((0.35, 0, -0.1)), mat=shoe, bevel=0.25)
+    # neck + head
+    p.cyl(0.6, 0.9, (nx, 0, nz - 0.2), mat=skin, segs=6)
+    hc = Vector((nx + 0.25, 0, nz + head_r * 0.95))
+    p.ball(head_r, hc, mat=helmet, scale=(1.08, 1.0, 0.97), sub=2)
+    if goggles:
+        p.box((0.7, head_r * 1.7, head_r * 0.55), hc + Vector((head_r * 0.82, 0, -head_r * 0.15)), mat=visor, bevel=0.2, c=True)
+        p.box((0.5, head_r * 1.3, head_r * 0.5), hc + Vector((head_r * 0.8, 0, -head_r * 0.62)), mat=skin, bevel=0.15, c=True)
+    else:
+        p.box((0.8, head_r * 1.55, head_r * 0.75), hc + Vector((head_r * 0.78, 0, -head_r * 0.12)), mat=visor, bevel=0.25, c=True)
+    return hc
+
+
+def vexport(vid, outdir):
+    """Export collection <vid> as <outdir>/<vid>.glb with objects named body / wheel_xx at the origin."""
+    col = bpy.data.collections[vid]
+    obs = list(col.objects)
+    os.makedirs(outdir, exist_ok=True)
+    off = Vector((0, VSLOT.get(vid, 0) * VSTEP, 0))
+    names = [o.name for o in obs]
+    for o in bpy.context.view_layer.objects:
+        o.select_set(False)
+    for o in obs:
+        o.location = o.location - off
+        o.name = o.name.split("_", 1)[1]
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    path = os.path.join(outdir, vid + ".glb")
+    kw = dict(filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_yup=True,
+              export_cameras=False, export_lights=False, export_animations=False, export_texcoords=False)
+    try:
+        bpy.ops.export_scene.gltf(**kw)
+    finally:
+        for o, nm in zip(obs, names):
+            o.location = o.location + off
+            o.name = nm
+    print(f"{vid}.glb {os.path.getsize(path)/1024:.1f} KB")
+    return path
+
+
+def vrun(vid, outdir=None):
+    import importlib, sys
+    sys.dont_write_bytecode = True
+    mod = importlib.import_module("veh_" + vid)
+    importlib.reload(mod)
+    ob = mod.build()
+    if outdir:
+        vexport(vid, outdir)
+    return ob
+
+
+def vpaint(hexc=0xFFFFFF):
+    """Preview helper: temporarily tint the 'paint' material (restore with vpaint())."""
+    m = VM("paint")
+    b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Base Color"].default_value = (*srgb(hexc), 1)
+
+
+def vcheck(path):
+    """Parse a GLB: node names / translations / rotations, triangles per node, materials, size."""
+    import json, struct
+    with open(path, "rb") as fh:
+        data = fh.read()
+    ln = struct.unpack_from("<I", data, 12)[0]
+    js = json.loads(data[20:20 + ln].decode("utf-8"))
+    out = []
+    for nd in js["nodes"]:
+        t = nd.get("translation", [0, 0, 0]); rq = nd.get("rotation", [0, 0, 0, 1]); sc = nd.get("scale", [1, 1, 1])
+        tris = 0
+        if "mesh" in nd:
+            for pr in js["meshes"][nd["mesh"]]["primitives"]:
+                tris += js["accessors"][pr["indices"]]["count"] // 3
+        # glTF (x, y, z) -> Blender (x, -z, y)
+        out.append(f"  {nd['name']}: tris={tris} pos_blender=({t[0]:.2f}, {-t[2]:.2f}, {t[1]:.2f}) rot={[round(a, 4) for a in rq]} scale={[round(a, 3) for a in sc]}")
+    print(f"{os.path.basename(path)} {len(data)/1024:.1f} KB mats={[m['name'] for m in js.get('materials', [])]}")
+    print("\n".join(out))

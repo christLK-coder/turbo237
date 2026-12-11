@@ -103,12 +103,16 @@ on survole voitures et objets, bonus de jauge à l'atterrissage). Synchronisatio
 client rejoue le saut des autres à partir de leur position/vitesse. Test : `scripts/test-saut.js`. Reste à valider en
 jeu réel à plusieurs, et à doser (hauteur, emplacement) selon le retour de l'utilisateur.
 
-### Phase C — Véhicules premium
+### Phase C — Véhicules premium 🟡 MODÈLES INTÉGRÉS — en attente de validation
 **Objectif** : chaque véhicule stylisé, détaillé, avec personnalité (silhouette, jantes, vitres,
 phares/feux, pare-chocs), texturé façon BBR.
 - Améliorer/retexturer les 8 véhicules (Blender GLB), garder stats et équilibrage existants.
 - Détails animés simples (roues, suspension, inclinaison en virage).
 **Validation** : les 8 véhicules reconnaissables et « premium » dans le garage et en course.
+**État (2026-12-11)** : 8 véhicules modélisés dans Blender (`public/models/vehicles/<id>.glb`, roues séparées,
+matériau `paint` = couleur du joueur), chargés par `bakePremium` dans `vehicles.js` ; les anciens modèles restent en
+secours si un fichier manque. Stats et rayons de collision inchangés. Planche de contrôle : `scripts/planche-vehicules.js`.
+Reste : suspension/inclinaison animées, détail des jantes, validation utilisateur.
 
 ### Phase D — Pilotes / personnages
 **Objectif** : donner un visage au jeu, comme les personnages de BBR.

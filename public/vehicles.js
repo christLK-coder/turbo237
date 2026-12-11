@@ -170,11 +170,59 @@ function bakeMonster(truckGltf, wheelGltf) {
   return { bodyGeo, mask: base.mask, wheels, roofY: bodyGeo.boundingBox.max.y };
 }
 
+// ================= MODÈLES TURBO 237 (Blender, faits pour le projet) =================
+// public/models/vehicles/<id>.glb : un objet « body » + des roues « wheel_fl/fr/rl/rr » (moto : wheel_f/r)
+// dont l'origine est le centre de roue. Avant = +X. Le matériau « paint » prend la couleur du joueur.
+function bakePremium(gltf, len) {
+  gltf.scene.updateMatrixWorld(true);
+  const wheelNodes = [], inWheel = new Set();
+  gltf.scene.traverse(o => { if (/^wheel_(fl|fr|rl|rr|f|r)$/.test(o.name)) { wheelNodes.push(o); o.traverse(c => inWheel.add(c)); } });
+  const bodyMeshes = []; gltf.scene.traverse(o => { if (o.isMesh && !inWheel.has(o)) bodyMeshes.push(o); });
+  if (!bodyMeshes.length || wheelNodes.length < 2) throw new Error('structure inattendue');
+  // fusion : positions + normales + couleur du matériau par sommet ; renvoie aussi les sommets « paint »
+  const merge = (meshes, matOf) => {
+    const pos = [], nor = [], col = [], paint = [];
+    for (const m of meshes) {
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      g.applyMatrix4(matOf(m)); if (!g.attributes.normal) g.computeVertexNormals();
+      const P = g.attributes.position, Nn = g.attributes.normal, c = m.material.color, isPaint = m.material.name === 'paint';
+      for (let i = 0; i < P.count; i++) {
+        if (isPaint) paint.push(pos.length / 3);
+        pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(Nn.getX(i), Nn.getY(i), Nn.getZ(i)); col.push(c.r, c.g, c.b);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeBoundingBox();
+    return { g, paint };
+  };
+  const box = new THREE.Box3(); for (const m of bodyMeshes) box.expandByObject(m);
+  const sc = len / (box.max.x - box.min.x), S = new THREE.Matrix4().makeScale(sc, sc, sc);
+  const body = merge(bodyMeshes, m => new THREE.Matrix4().multiplyMatrices(S, m.matrixWorld));
+  const roofY = body.g.boundingBox.max.y, C = body.g.attributes.color, Y = body.g.attributes.position;
+  // léger assombrissement vers le bas de caisse : assoit le véhicule sur la piste
+  const shade = i => 0.74 + 0.26 * Math.min(1, Math.max(0, Y.getY(i) / (roofY * 0.45)));
+  const isPaint = new Uint8Array(C.count); for (const i of body.paint) isPaint[i] = 1;
+  const f = body.paint.map(shade);
+  for (let i = 0; i < C.count; i++) if (!isPaint[i]) { const k = shade(i); C.setXYZ(i, C.getX(i) * k, C.getY(i) * k, C.getZ(i) * k); }
+  const wheels = wheelNodes.map(n => {
+    const c = n.getWorldPosition(new THREE.Vector3()).multiplyScalar(sc), ms = []; n.traverse(o => { if (o.isMesh) ms.push(o); });
+    const inv = new THREE.Matrix4().makeTranslation(-c.x / sc, -c.y / sc, -c.z / sc);
+    const w = merge(ms, m => new THREE.Matrix4().multiplyMatrices(S, new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
+    const bb = w.g.boundingBox, r = (bb.max.y - bb.min.y) / 2;
+    return { geo: w.g, paint: w.paint, x: c.x, y: c.y, z: c.z, r, front: /^wheel_f/.test(n.name) };
+  });
+  return { premium: true, bodyGeo: body.g, mask: { idx: body.paint, f }, wheels, roofY };
+}
+
 (function loadModels() {
   if (typeof document === 'undefined') return;
   const loader = new GLTFLoader();
+  const get = url => new Promise((res, rej) => loader.load(url, res, undefined, rej));
   const names = ['taxi', 'suv-luxury', 'race', 'truck', 'wheel-tractor-dark-back'];
-  Promise.all(names.map(n => new Promise((res, rej) => loader.load('models/' + n + '.glb', g => res([n, g]), undefined, rej))))
+  const kenney = Promise.all(names.map(n => get('models/' + n + '.glb').then(g => [n, g])))
     .then(entries => {
       const glb = Object.fromEntries(entries);
       TPL.taxi = bakeCar(glb['taxi'], 26);
@@ -182,15 +230,18 @@ function bakeMonster(truckGltf, wheelGltf) {
       TPL.gt = bakeCar(glb['race'], 27);
       TPL.pickup = bakeCar(glb['truck'], 30);
       TPL.monster = bakeMonster(glb['truck'], glb['wheel-tractor-dark-back']);
-      tplReady = true; readyCbs.forEach(cb => cb()); readyCbs = [];
     })
     .catch(e => console.warn('Modèles CC0 indisponibles — formes procédurales utilisées.', e));
+  // les modèles du projet remplacent les précédents quand ils existent (sinon on garde l'ancien, sans erreur)
+  const PREM = {};
+  const premium = Promise.all(VEHICLES.map(v => get('models/vehicles/' + v.id + '.glb').then(g => { PREM[v.id] = bakePremium(g, v.len); }).catch(() => {})));
+  Promise.all([kenney, premium]).then(() => { Object.assign(TPL, PREM); tplReady = true; readyCbs.forEach(cb => cb()); readyCbs = []; });
 })();
 
 function buildFromTemplate(tpl, v, colorHex) {
   const g = new THREE.Group();
   let geo = tpl.bodyGeo;
-  if (TINT[v.id] && tpl.mask.idx.length) {
+  if ((tpl.premium || TINT[v.id]) && tpl.mask.idx.length) {
     geo = geo.clone();
     const col = new THREE.Color(colorHex), a = geo.attributes.color;
     for (let j = 0; j < tpl.mask.idx.length; j++) {
@@ -202,12 +253,17 @@ function buildFromTemplate(tpl, v, colorHex) {
   const wheels = [];
   for (const w of tpl.wheels) {
     const grp = new THREE.Group(), s = new THREE.Group();
-    const m = new THREE.Mesh(w.geo, vcMat); m.castShadow = true; s.add(m);
+    let wg = w.geo;
+    if (w.paint && w.paint.length) {                       // enjoliveurs à la couleur du joueur
+      wg = wg.clone(); const wc = new THREE.Color(colorHex), wa = wg.attributes.color;
+      for (const i of w.paint) wa.setXYZ(i, wc.r, wc.g, wc.b);
+    }
+    const m = new THREE.Mesh(wg, vcMat); m.castShadow = true; s.add(m);
     grp.add(s); grp.position.set(w.x, w.y, w.z);
     grp.userData.spin = s; grp.userData.r = w.r; grp.userData.front = w.front;
     g.add(grp); wheels.push(grp);
   }
-  if (v.id === 'taxi') g.add(box(6.5, 2, 3.5, mat(colorHex), -1, tpl.roofY + 1, 0));   // enseigne de toit couleur joueur
+  if (v.id === 'taxi' && !tpl.premium) g.add(box(6.5, 2, 3.5, mat(colorHex), -1, tpl.roofY + 1, 0));   // enseigne de toit couleur joueur
   g.userData.wheels = wheels;
   g.userData.stats = v;
   return g;
