@@ -66,11 +66,27 @@ la piste), carrosseries légèrement brillantes. Captures avant/après : `docs/c
 (outil : `scripts/capture.js`). Les textures sont partagées par tous les circuits ; la lumière dorée et le
 sable ne concernent que Mvog-Ada → à généraliser **après validation**.
 
+### Phase A-bis — Confort & corrections (retour de test du 2026-12-11) ⏳ PROCHAIN
+**Objectif** : traiter les critiques de l'utilisateur AVANT d'ajouter quoi que ce soit.
+1. **Confort visuel (« la piste bouge », mal aux yeux)** — consulter d'abord les recommandations publiques
+   (accessibilité jeux / cinétose : horizon stable, pas de variation de FOV, caméra amortie, options de réduction
+   de mouvement), puis : caméra qui ne tangue plus sur le relief (hauteur et visée lissées, hauteur de piste
+   interpolée au lieu d'être en marches), FOV fixe par défaut, relief adouci (moins de vallons, plus longs),
+   suppression des effets de bord d'écran, et un réglage « Confort » dans le menu.
+2. **Son** — moteur beaucoup plus bas et rond (retirer la composante en dents de scie, filtre plus fermé),
+   volume général réduit, **curseur de volume + bouton muet**.
+3. **Caisses cadeaux** — hauteur corrigée (fait le 2026-12-11) ; vérifier le ramassage en jeu réel sur tout le tour.
+4. **Relief vraiment perceptible** — aujourd'hui seul le ruban de piste ondule ; il faut des talus, collines
+   proches et dévers visibles depuis la voiture, sans gêner le point 1.
+5. **Vraies textures téléchargées (CC0)** — embarquer des textures Poly Haven / ambientCG stylisées (sol, murs,
+   tôle, bois) au lieu du tout-procédural ; licences dans ASSET_LICENSES.md.
+**Validation** : l'utilisateur joue 3 tours sans gêne visuelle ni sonore.
+
 ### Phase B — Circuit pilote « vitrine » complet
 **Objectif** : amener Mvog-Ada à un niveau fini de référence (le mètre-étalon des autres circuits).
 - Relief réglé au bon dosage (vallons marqués mais agréables) ; ajouter **1-2 tremplins** →
   implique un **saut physique** (vitesse verticale + gravité + état « en l'air »), synchronisé réseau.
-- Décor camerounais en **GLB Blender texturés** aux abords (boutiques à enseignes, étals de marché,
+- **Priorité** : le décor actuel est jugé trop « formes géométriques » et pas assez varié. Décor camerounais en **GLB Blender texturés** aux abords (boutiques à enseignes, étals de marché,
   call-box, station, taxis/benskin garés) remplaçant les blocs procéduraux aux points clés.
 - Sections visuellement distinctes le long du tour (stade → quartier → marché → verdure).
 **Validation** : un tour complet « donne envie de jouer », relief + décor + textures cohérents.

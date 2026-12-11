@@ -389,7 +389,7 @@ class Race {
       grp.add(new THREE.Mesh(ribGeo1, ribMat)); grp.add(new THREE.Mesh(ribGeo2, ribMat));
       grp.position.set(b.x, (b.h || 0) + 9, b.y); grp.rotation.y = k * 0.7;
       sc.add(grp);
-      return { k, x: b.x, y: b.y, mesh: grp, active: true };
+      return { k, x: b.x, y: b.y, h: b.h || 0, mesh: grp, active: true };
     });
   }
 
@@ -980,7 +980,7 @@ class Race {
     for (const b of this.boxes) {
       if (!b.active) continue;
       b.mesh.rotation.y += 1.6 * frame;
-      b.mesh.position.y = 10 + Math.sin(now * 0.003 + b.k) * 2.2;
+      b.mesh.position.y = b.h + 12 + Math.sin(now * 0.003 + b.k) * 2.2;   // flotte AU-DESSUS du relief (avant : hauteur absolue → s'enfonçait dans les côtes)
     }
     // meshes
     const Ntrk = this.track.N;
