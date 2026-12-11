@@ -28,7 +28,7 @@ function recolorNoFlag(root) {
 
 // ---------- Constantes physiques ----------
 const BASE_VMAX = 430, BASE_ACCEL = 300, BASE_TURN = 2.5;
-const FENCE = 100;          // distance au-delà du bord où l'on est repoussé
+const FENCE = 60;           // distance au-delà du bord où l'on est repoussé (réduite de 100 à 60 : décor plus proche de la piste)
 const OBJ = { b: { r: 9, m: 0.28, h: 14 }, c: { r: 6, m: 0.10, h: 12 } };
 
 // ---------- État global ----------
@@ -444,7 +444,7 @@ class Race {
     new GLTFLoader().load('models/gate.glb', gltf => { recolorNoFlag(gltf.scene); Race.gateTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Portique non chargé', e));
   }
   loadGrandstands(sc, T) {
-    const half = T.w / 2, L = half + 118;                    // juste au-delà de la barrière
+    const half = T.w / 2, L = half + FENCE + 18;             // juste au-delà de la barrière
     const spots = [[T.N - 9, 1], [9, -1]];                   // une tribune de chaque côté du départ
     const place = tpl => {
       for (const [i, s] of spots) {
@@ -717,7 +717,15 @@ class Race {
     }
     if (!me || me.fin) return;
     // ramassage des caisses
-    if (!this.item) {
+    if (this.item) {
+      // objet déjà en stock : la caisse reste en place (pour les autres), mais on le dit au joueur
+      this.boxHintT = Math.max(0, (this.boxHintT || 0) - dt);
+      if (!this.boxHintT) for (const b of this.boxes) {
+        if (!b.active) continue;
+        const dx = me.x - b.x, dy = me.y - b.y;
+        if (dx * dx + dy * dy < (me.st.r + 16) ** 2) { this.boxHintT = 4; this.toast('Objet déjà en stock — utilise-le pour en reprendre un'); break; }
+      }
+    } else {
       for (const b of this.boxes) {
         if (!b.active) continue;
         const dx = me.x - b.x, dy = me.y - b.y;

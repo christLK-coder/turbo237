@@ -42,7 +42,7 @@ const fs = require('fs'), path = require('path');
         if (mode) {
           const h = r.heightAt(i), cam = r.camera, fx = d[0], fz = d[1];
           if (mode === 1) { cam.position.set(me.x - fx * 260, h + 190, me.y - fz * 260); cam.lookAt(me.x + fx * 120, h, me.y + fz * 120); }
-          else if (mode === 4) { const L = lat * (T.w / 2 + 128), px = p[0] - fz * L, pz = p[1] + fx * L; cam.position.set(px - fx * 40, h + 13, pz - fz * 40); cam.lookAt(px + fx * 60 - fz * lat * 14, h + 9, pz + fz * 60 + fx * lat * 14); }
+          else if (mode === 4) { const L = lat * (T.w / 2 + 88), px = p[0] - fz * L, pz = p[1] + fx * L; cam.position.set(px - fx * 40, h + 13, pz - fz * 40); cam.lookAt(px + fx * 60 - fz * lat * 14, h + 9, pz + fz * 60 + fx * lat * 14); }
           else if (mode === 3) { cam.position.set(me.x - fx * 30 - fz * 10, h + 9, me.y - fz * 30 + fx * 10); cam.lookAt(me.x + fx * 60 + fz * 50, h, me.y + fz * 60 - fx * 50); }
           else { cam.position.set(me.x - fx * 30 + fz * 10, h + 9, me.y - fz * 30 - fx * 10); cam.lookAt(me.x + fx * 60 - fz * 50, h, me.y + fz * 60 + fx * 50); }
           cam.updateMatrixWorld(); r.env.update(0, cam, me.x, me.y);

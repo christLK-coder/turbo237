@@ -84,6 +84,9 @@ sable ne concernent que Mvog-Ada → à généraliser **après validation**.
 **État (2026-12-11)** : points 1, 2, 3 (hauteur) et 5 faits ; 6 premiers modèles Blender de décor intégrés
 (`public/gfx/decor.js`). Restent : point 4 (talus/collines proches), vérification du ramassage des caisses,
 immeubles et véhicules garés encore procéduraux. Captures : `docs/captures/phase-a-bis/`. En attente du retour de test.
+**Suite (2026-12-11)** : lot 2 Blender intégré (13 modèles au total), talus et collines proches faits (point 4),
+ramassage des caisses vérifié par test automatique (32/32, `scripts/test-caisses.js`) + message quand un objet est
+déjà en stock, décor rapproché (marge hors-piste réduite de 100 à 60 unités — seul changement de physique).
 
 ### Phase B — Circuit pilote « vitrine » complet
 **Objectif** : amener Mvog-Ada à un niveau fini de référence (le mètre-étalon des autres circuits).

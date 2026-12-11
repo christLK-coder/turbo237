@@ -6,7 +6,7 @@ import { Kit, Decals, instances, instMatrix, rng, noise2, clamp, lerp, canvasTex
 import * as PR from './props.js';
 import { decorModel } from './decor.js';
 
-const FENCE = 100;                 // doit rester égal à la constante physique de game.js
+const FENCE = 60;                  // doit rester égal à la constante physique de game.js
 const BARRIER = FENCE + 16;        // position visuelle de la barrière (limite + demi-largeur d'un véhicule)
 const TAU = Math.PI * 2;
 
@@ -152,7 +152,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   const groundAt = (x, z, nr) => {
     const d = nr.d, u = urban[nr.i];
     const base = Hh[nr.i] * clamp(1 - (d - (half + 160)) / 520, 0, 1);
-    const rise = sstep(clamp((d - (half + lerp(128, 330, u))) / 240, 0, 1)) * (1 - sstep(clamp((d - 860) / 230, 0, 1)));
+    const rise = sstep(clamp((d - (half + lerp(BARRIER + 12, BARRIER + 190, u))) / 240, 0, 1)) * (1 - sstep(clamp((d - 860) / 230, 0, 1)));
     const n = noise2(x / 480 + 3.1, z / 480 + 7.7) * 0.62 + noise2(x / 190 + 11, z / 190 + 2) * 0.38;
     return base + rise * Math.max(0, n * 1.7 - 0.38) * lerp(125, 70, u) * RELIEF;
   };
@@ -235,7 +235,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     const mat = layer(new THREE.MeshLambertMaterial({ map: sandTex(aniso, Q.tex), vertexColors: true, transparent: true, depthWrite: false }), 1.5);
     for (const s of [-1, 1]) ribbon(5, (i, kc) => {
       const k = s > 0 ? kc : 4 - kc, on = Math.sign(curv[i]) === -s ? clamp(mask[i] * 1.6 - 0.3, 0, 1) : 0;
-      const l = [half + 5, half + 13, half + 52, half + 88 + (noise2(i * 0.11, s * 3) - 0.5) * 10, half + 100][k];
+      const l = [half + 5, half + 13, half + BARRIER * 0.5, half + BARRIER - 20 + (noise2(i * 0.11, s * 3) - 0.5) * 8, half + BARRIER - 10][k];
       const v = 0.94 + noise2(i * 0.07 + k * 0.7, s * 9.1) * 0.14;
       return [s * l, v, v, v * 0.98, [0, 1, 1, 1, 0][k] * on];
     }, mat, 96, 0.07).renderOrder = 1.5;
@@ -359,7 +359,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   }
 
   // --- éléments uniques ---
-  const rowOff = { front: half + BARRIER + 14, mid: half + BARRIER + 36, build: half + BARRIER + 46, back: half + BARRIER + 130 };
+  const rowOff = { front: half + BARRIER + 11, mid: half + BARRIER + 30, build: half + BARRIER + 40, back: half + BARRIER + 112 };
   // tribunes : remplacées par le modèle Blender public/models/grandstand.glb (posé dans game.js, zone de départ)
   if (TH.zones.some(z => z[1] === 'carrefour')) {
     const z0 = TH.zones.findIndex(z => z[1] === 'carrefour'), f = (TH.zones[z0 - 1][0] + TH.zones[z0][0]) / 2;
