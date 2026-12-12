@@ -267,10 +267,21 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   }
 
   // ruban continu à sommets partagés : fn(i, c) -> [latéral, r, g, b, alpha]
+  // Côté intérieur d'un virage serré, un bord trop éloigné dépasse le centre du virage : les bandes se replient
+  // et se chevauchent (« textures qui débordent »). inMax[i] = écart maximal autorisé côté intérieur (signé).
+  const inMax = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    let k = 0;
+    for (let j = -7; j <= 7; j++) { const a = T.dir[wrap(i + j - 2)], b = T.dir[wrap(i + j + 2)], cr = a[0] * b[1] - a[1] * b[0]; if (Math.abs(cr) > Math.abs(k)) k = cr; }
+    const kk = Math.asin(clamp(k, -1, 1)) / (4 * T.L / N);              // courbure signée (rad / unité), la plus forte autour de i
+    const R = 1 / Math.max(Math.abs(kk), 1e-5);                          // en épingle : on garde un anneau étroit, le terrain comble le centre
+    inMax[i] = Math.abs(kk) < 1e-5 ? 0 : Math.sign(kk) * Math.min(0.82 * R, Math.max(0.55 * R, half + 16));
+  }
+  const inClamp = (i, lat) => { const m = inMax[i]; return m && lat * m > 0 && Math.abs(lat) > Math.abs(m) ? m : lat; };
   function ribbon(C, fn, mat, tile, y) {
     const pos = [], col = [], uv = [], idx = [], vr = Math.max(1, Math.round(T.L / tile));
     for (let r = 0; r <= N; r++) for (let c = 0; c < C; c++) {
-      const o = fn(r % N, c), q = P(r, o[0], y);
+      const o = fn(r % N, c), q = P(r, inClamp(r % N, o[0]), y);
       pos.push(q[0], q[1], q[2]); col.push(o[1], o[2], o[3], o[4] ?? 1); uv.push(o[0] / tile, r / N * vr);
     }
     for (let r = 0; r < N; r++) for (let c = 0; c < C - 1; c++) { const a = r * C + c, b = a + C; idx.push(a, a + 1, b, b, a + 1, b + 1); }

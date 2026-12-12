@@ -50,7 +50,18 @@ let boxes = [];   // caisses d'objets (power-ups)
 let traps = [];   // pièges posés (bananes)
 const shots = new Map(); // fusées en vol (anti-doublon des impacts)
 let trapId = 1, shotId = 1;
-const ITEMS = ['banane', 'mangue', 'delestage', 'nitro'];
+const ITEMS = ['banane', 'mangue', 'delestage', 'nitro', 'bouclier'];
+// Tirage selon la position : en tête → de quoi se protéger (bouclier, bananes) ; en queue → de quoi remonter
+// (super nitro, délestage qui ralentit ceux de devant, mangue-fusée). Renvoie [objet, version renforcée ?].
+const ITEM_W = [{ bouclier: 45, banane: 45, nitro: 10 }, { mangue: 30, nitro: 25, banane: 20, bouclier: 15, delestage: 10 }, { nitro: 35, delestage: 30, mangue: 25, bouclier: 10 }];
+function pickItem(p) {
+  const rs = [...players.values()].filter(r => r.racing && !r.fin && r.s).sort((a, b) => b.s[3] - a.s[3]), k = rs.indexOf(p);
+  const r = rs.length > 1 && k >= 0 ? k / (rs.length - 1) : 0.5, W = ITEM_W[r < 0.34 ? 0 : r > 0.66 ? 2 : 1];
+  let x = Math.random() * Object.values(W).reduce((a, b) => a + b, 0);
+  for (const it in W) if ((x -= W[it]) <= 0) return [it, r > 0.66];
+  return ['nitro', false];
+}
+const shielded = o => o.bot && o.b && o.b.shieldT > 0 ? (o.b.shieldT = 0, true) : false;
 
 const send = (ws, m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 function broadcast(m) {
@@ -141,23 +152,24 @@ function stepBot(p, dt, now, racers, lead) {
   b.prevIdx = i; b.prog = b.armed ? b.lap * N + i : i - N;
   // objets : ramassage, pièges, utilisation
   if (!p.fin) {
-    if (!p.item) for (const bx of boxes) { if (!bx.active) continue; const q = T.boxes[bx.k]; if (Math.hypot(q.x - b.x, q.y - b.y) < rad + 16) { bx.active = false; bx.at = now + 10000; broadcast({ t: 'boxT', k: bx.k }); p.item = ITEMS[Math.floor(Math.random() * ITEMS.length)]; b.itemT = 1.5 + Math.random() * 4 / L.item; break; } }
-    for (let k = traps.length - 1; k >= 0; k--) { const tr = traps[k]; if (tr.from === p.id && now - tr.t0 < 1500) continue; if (Math.hypot(tr.x - b.x, tr.y - b.y) < rad + 9) { traps.splice(k, 1); broadcast({ t: 'trapX', id: tr.id, victim: p.id }); b.spin += (Math.random() < 0.5 ? -1 : 1) * 5; b.slowT = 1.2; } }
+    if (!p.item) for (const bx of boxes) { if (!bx.active) continue; const q = T.boxes[bx.k]; if (Math.hypot(q.x - b.x, q.y - b.y) < rad + 16) { bx.active = false; bx.at = now + 10000; broadcast({ t: 'boxT', k: bx.k }); [p.item, b.itemSup] = pickItem(p); b.itemT = 1.5 + Math.random() * 4 / L.item; break; } }
+    for (let k = traps.length - 1; k >= 0; k--) { const tr = traps[k]; if (tr.from === p.id && now - tr.t0 < 1500) continue; if (Math.hypot(tr.x - b.x, tr.y - b.y) < rad + 9) { traps.splice(k, 1); broadcast({ t: 'trapX', id: tr.id, victim: p.id }); if (!shielded(p)) { b.spin += (Math.random() < 0.5 ? -1 : 1) * 5; b.slowT = 1.2; } } }
     if (p.item && (b.itemT -= dt) <= 0) {
       const it = p.item; p.item = null;
       if (Math.random() > L.item) { /* niveau facile : gâche parfois son objet */ }
-      else if (it === 'nitro') b.turboT = 1.6;
+      else if (it === 'nitro') b.turboT = b.itemSup ? 2.6 : 1.6;
+      else if (it === 'bouclier') b.shieldT = 8;
       else if (it === 'banane') { const id = trapId++, x = b.x - fx * 32, y = b.y - fy * 32; traps.push({ id, x, y, from: p.id, t0: now }); broadcast({ t: 'trap', id, x, y, from: p.id }); }
       else if (it === 'mangue') {
         let tg = null, best = 1e9; for (const o of racers) { if (o === p || o.fin || !o.s) continue; const gap = o.s[3] - b.prog; if (gap > 0 && gap < 70 && gap < best) { best = gap; tg = o; } }
         const id = shotId++, x = b.x + fx * 22, y = b.y + fy * 22; shots.set(id, { t0: now, x, y, a: b.a, tgt: tg ? tg.id : 0, from: p.id, idx: b.idx });
         broadcast({ t: 'shot', id, from: p.id, x, y, a: b.a, tgt: tg ? tg.id : 0 });
       }
-      else if (it === 'delestage') { broadcast({ t: 'dark', from: p.id }); for (const o of racers) if (o.bot && o !== p) o.b.slowT = 1.5; }
+      else if (it === 'delestage') { broadcast({ t: 'dark', from: p.id, prog: b.prog }); for (const o of racers) if (o.bot && o !== p && o.b.prog > b.prog && !shielded(o)) o.b.slowT = 2; }
     }
   }
-  if (b.ramCd > 0) b.ramCd -= dt; if (b.ramT > 0) b.ramT -= dt;
-  const flags = (bend > 0.75 && b.v > 300 ? 1 : 0) | (b.turboT > 0 ? 2 : 0) | (nr.d > half ? 4 : 0) | (b.ramT > 0 ? 16 : 0);
+  if (b.ramCd > 0) b.ramCd -= dt; if (b.ramT > 0) b.ramT -= dt; if (b.shieldT > 0) b.shieldT -= dt;
+  const flags = (bend > 0.75 && b.v > 300 ? 1 : 0) | (b.turboT > 0 ? 2 : 0) | (nr.d > half ? 4 : 0) | (b.ramT > 0 ? 16 : 0) | (b.shieldT > 0 ? 32 : 0);
   p.s = [b.x, b.y, b.a, b.prog, Math.cos(b.a) * b.v + b.px, Math.sin(b.a) * b.v + b.py, flags];
 }
 // fusées : le serveur suit leur vol (même règle que les clients) pour toucher les IA
@@ -171,7 +183,7 @@ function stepShots(dt, racers) {
     sh.a += wrapA(desired - sh.a) * Math.min(1, 2 * dt); sh.x += Math.cos(sh.a) * 700 * dt; sh.y += Math.sin(sh.a) * 700 * dt;
     for (const o of racers) {
       if (!o.bot || o.id === sh.from || o.fin) continue;
-      if (Math.hypot(o.b.x - sh.x, o.b.y - sh.y) < (VSTATS[o.vehicle] || VSTATS[0])[3] + 9) { shots.delete(id); broadcast({ t: 'shotX', id, victim: o.id }); o.b.px += Math.cos(sh.a) * 300; o.b.py += Math.sin(sh.a) * 300; o.b.spin += 3.5; o.b.slowT = 0.8; break; }
+      if (Math.hypot(o.b.x - sh.x, o.b.y - sh.y) < (VSTATS[o.vehicle] || VSTATS[0])[3] + 9) { shots.delete(id); broadcast({ t: 'shotX', id, victim: o.id }); if (shielded(o)) break; o.b.px += Math.cos(sh.a) * 300; o.b.py += Math.sin(sh.a) * 300; o.b.spin += 3.5; o.b.slowT = 0.8; break; }
     }
   }
 }
@@ -298,7 +310,8 @@ wss.on('connection', ws => {
       case 'hit': { // coup de bélier reçu par la victime
         if (!p.racing) return;
         const v = players.get(m.id | 0);
-        if (v && v.racing && v.bot) { v.b.px += (+m.vx || 0) * 0.8; v.b.py += (+m.vy || 0) * 0.8; v.b.spin += +m.spin || 0; v.b.v *= 0.8; }
+        if (v && v.racing && v.bot && shielded(v)) { /* bouclier de l'IA : coup absorbé */ }
+        else if (v && v.racing && v.bot) { v.b.px += (+m.vx || 0) * 0.8; v.b.py += (+m.vy || 0) * 0.8; v.b.spin += +m.spin || 0; v.b.v *= 0.8; }
         else if (v && v.racing) send(v.ws, { t: 'hit', from: p.id, vx: +m.vx || 0, vy: +m.vy || 0, spin: +m.spin || 0 });
         break;
       }
@@ -307,9 +320,9 @@ wss.on('connection', ws => {
         const b = boxes[m.k | 0];
         if (!b || !b.active || p.item) return;
         b.active = false; b.at = Date.now() + 10000;
-        p.item = ITEMS[Math.floor(Math.random() * ITEMS.length)];
+        const [it, sup] = pickItem(p); p.item = it;
         broadcast({ t: 'boxT', k: b.k });
-        send(ws, { t: 'item', it: p.item });
+        send(ws, { t: 'item', it, sup });
         break;
       }
       case 'use': { // utilisation de l'objet en stock (le serveur sait lequel)
@@ -317,7 +330,7 @@ wss.on('connection', ws => {
         const it = p.item; p.item = null;
         if (it === 'banane') { const id = trapId++; const x = +m.x || 0, y = +m.y || 0; traps.push({ id, x, y, from: p.id, t0: Date.now() }); broadcast({ t: 'trap', id, x, y, from: p.id }); }
         else if (it === 'mangue') { const id = shotId++; shots.set(id, { t0: Date.now(), x: +m.x || 0, y: +m.y || 0, a: +m.a || 0, tgt: (players.get(m.target | 0) || {}).id || 0, from: p.id, idx: undefined }); const tg = players.get(m.target | 0); const tgt = (tg && tg.racing && !tg.fin) ? tg.id : 0; broadcast({ t: 'shot', id, from: p.id, x: +m.x || 0, y: +m.y || 0, a: +m.a || 0, tgt }); }
-        else if (it === 'delestage') broadcast({ t: 'dark', from: p.id });
+        else if (it === 'delestage') { const pr = p.s ? p.s[3] : 0; broadcast({ t: 'dark', from: p.id, prog: pr }); for (const o of players.values()) if (o.bot && o.racing && !o.fin && o.b && o.b.prog > pr && !shielded(o)) o.b.slowT = 2; }
         // nitro : effet local chez le joueur, rien à diffuser
         break;
       }

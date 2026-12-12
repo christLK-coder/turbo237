@@ -162,7 +162,7 @@
       for (let k = 0; k < count; k++) {
         const along = (k - (count - 1) / 2) * 22;
         const lat = side * def.width / 2;
-        objects.push({ type, x: p[0] + d[0] * along + nx * lat, y: p[1] + d[1] * along + ny * lat, h: height[i] });
+        objects.push({ type, x: p[0] + d[0] * along + nx * lat, y: p[1] + d[1] * along + ny * lat, h: height[i], i });
       }
     }
 

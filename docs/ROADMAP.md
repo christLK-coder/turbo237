@@ -206,6 +206,13 @@ polissage des écrans (résultats, championnat, compte à rebours), suspension a
 - Tests : `scripts/test-raccourci.js`, `test-belier-ia.js`, `test-lissage.js`, `test-resultats.js` + toute la batterie précédente repassée sur les 7 circuits.
 **Reste, côté utilisateur uniquement** : écoute du son/de la musique, confort visuel, essai sur vrai téléphone, partie par internet (tunnel playit.gg).
 
+### Retours de jeu (2026-12-12)
+- Touches : **Maj = turbo, Espace = bélier**, drift sur Ctrl/C.
+- Pouvoirs tirés selon la position (`pickItem` dans server.js) : en tête → bouclier et bananes ; milieu → mélange ; en queue → super nitro, délestage (ne ralentit que ceux de devant), mangue-fusée. Nouveau pouvoir **bouclier** (8 s, absorbe un coup, bulle visible par tous ; les IA l'utilisent aussi).
+- Barils et cônes posés à la hauteur réelle du sol (ils s'enfonçaient sur les pentes) et qui suivent le relief quand on les pousse.
+- Bandes de bord de piste limitées côté intérieur des épingles (elles se repliaient et débordaient).
+- Tests : `scripts/test-pouvoirs.js`, `test-touches-bouclier.js`.
+
 ## 3. Barre de qualité « Beach Buggy » (références à viser)
 
 - **Lisibilité** avant tout : on comprend la route, les adversaires, les objets en un coup d'œil.
