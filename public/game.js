@@ -385,6 +385,7 @@ function showResults(m) {
 }
 
 class Race {
+  static olaT = { value: 0 };
   constructor(m) {
     this.laps = m.laps; this.trackId = m.trackId;
     this.track = window.buildTrack(window.TRACKS[m.trackId]);
@@ -530,7 +531,11 @@ class Race {
       }
     };
     if (Race.standTpl) return place(Race.standTpl);
-    new GLTFLoader().load('models/grandstand.glb', gltf => { recolorNoFlag(gltf.scene); Race.standTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Tribune non chargée', e));
+    new GLTFLoader().load('models/grandstand.glb', gltf => { recolorNoFlag(gltf.scene);
+      gltf.scene.traverse(o => {                              // la foule fait la ola (vague le long de la tribune)
+        if (!o.isMesh || !/^GS_(Crowd|Skin)/.test(o.material.name)) return;
+        o.material.onBeforeCompile = sh => { sh.uniforms.uOla = Race.olaT; sh.vertexShader = 'uniform float uOla;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n float ol = max(0.0, sin(uOla * 2.6 - position.x * 0.09)); transformed.y += ol * ol * ol * 1.7 + max(0.0, sin(uOla * 9.0 + position.x * 1.7 + position.z * 2.3)) * 0.25;'); };
+      }); Race.standTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Tribune non chargée', e));
   }
   makeReticle() {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
@@ -1227,6 +1232,7 @@ class Race {
       const fovT = cf ? 62 : (boost ? 74 : 61 + spF * 7);
       if (Math.abs(this.camera.fov - fovT) > 0.01) { this.camera.fov = lerp(this.camera.fov, fovT, 1 - Math.exp(-3.5 * frame)); this.camera.updateProjectionMatrix(); }
       this.stepSpeedLines(frame, boost ? (SET.comfort ? 0.2 : 0.45) : 0);   // lignes de vitesse réservées au turbo
+      Race.olaT.value += frame;
       this.env.update(frame, this.camera, me.x, me.y);
 
       // HUD

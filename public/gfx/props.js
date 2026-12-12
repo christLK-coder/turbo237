@@ -314,7 +314,7 @@ export const chevron = () => model(k => {             // balise de virage
 });
 export const flag = () => model((k, t) => {
   k.cyl(0.4, 0.6, 44, 0xd8d8d8, 0, 22, 0, 5); k.blob(0.9, 0xffd23f, 0, 44.4, 0, { detail: 0, ao: 0 });
-  t.box(0.3, 9, 14, 0xffffff, 0, 38.5, -7.4, { ao: 0.12 });
+  for (let i = 0; i < 7; i++) t.box(0.3, 9, 2.02, 0xffffff, 0, 38.5, -1.4 - i * 2, { ao: 0.12 });   // en bandes : l'étoffe peut onduler
   return { rad: 2 };
 });
 export const wall = () => model((k, t) => {           // clôture en parpaings (longueur 20 le long de X)

@@ -220,6 +220,11 @@ Modèles procéduraux ajoutés dans `public/gfx/props.js`, déclarés par circui
 - Bastos : enseignes néon avec halos colorés, projecteurs de stade. Mfoundi : projecteurs, panneaux de direction. Mvan : conteneurs, panneaux de direction.
 - Partout (de jour) : vols d'oiseaux ; aux marchés : fumée des grillades.
 
+### Matières, terrains et animations (2026-12-12)
+- Grain de matière (textures CC0 `plaster`, `tin`, `concrete`, `wood` de public/textures) projeté sur les murs, conteneurs, barrières béton et grumes (`triMat`, désactivé en qualité basse).
+- Terrain : plaques de terre nue, roche sur les pentes raides, mares (`THEMES[n].ponds` : Mvog-Ada 1, Fébé 2, Mbalmayo 4, Mvan 2) avec cuvette et eau.
+- Drapeaux qui ondulent, ola dans les tribunes (mesuré : 3–5 % de pixels changent en 0,35 s, 0,1 % sur zone témoin — `scripts/test-animations.js`).
+
 ## 3. Barre de qualité « Beach Buggy » (références à viser)
 
 - **Lisibilité** avant tout : on comprend la route, les adversaires, les objets en un coup d'œil.
