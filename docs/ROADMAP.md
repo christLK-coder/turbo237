@@ -213,6 +213,13 @@ polissage des écrans (résultats, championnat, compte à rebours), suspension a
 - Bandes de bord de piste limitées côté intérieur des épingles (elles se repliaient et débordaient).
 - Tests : `scripts/test-pouvoirs.js`, `test-touches-bouclier.js`.
 
+### Décor propre à chaque circuit (2026-12-12)
+Modèles procéduraux ajoutés dans `public/gfx/props.js`, déclarés par circuit dans `THEMES[n].add` (environment.js) :
+- Kribi : cases de pêcheurs sur pilotis, pirogues sur le sable, voiliers qui tanguent au large, oiseaux blancs.
+- Mbalmayo : cases rondes à toit de chaume, piles de grumes. Mont Fébé : gros rochers, pylônes relais sur les hauteurs.
+- Bastos : enseignes néon avec halos colorés, projecteurs de stade. Mfoundi : projecteurs, panneaux de direction. Mvan : conteneurs, panneaux de direction.
+- Partout (de jour) : vols d'oiseaux ; aux marchés : fumée des grillades.
+
 ## 3. Barre de qualité « Beach Buggy » (références à viser)
 
 - **Lisibilité** avant tout : on comprend la route, les adversaires, les objets en un coup d'œil.

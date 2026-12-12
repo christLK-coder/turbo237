@@ -387,3 +387,94 @@ export const cloud = seed => model(k => {
   const r = rng(seed);
   for (let i = 0; i < 5; i++) k.blob(0.5 + r() * 0.5, 0xffffff, (i - 2) * 0.7, r() * 0.25, (r() - 0.5) * 0.8, { detail: i === 2 ? 1 : 0, sy: 0.55, jit: 0.1, ao: 0.1, seed: seed + i });
 });
+
+// ======================= DÉCOR PROPRE À CHAQUE CIRCUIT =======================
+export const pirogue = seed => model((k, t) => {      // pirogue de pêcheur tirée sur le sable (Kribi)
+  const r = rng(seed), L = 34;
+  t.box(L, 3.2, 6.4, 0xffffff, 0, 2.2, 0, { ao: 0.2 }); k.box(L - 3, 0.8, 5, 0x6b4a2e, 0, 3.6, 0, { ao: 0 });
+  for (const s of [-1, 1]) { t.box(7, 3, 4.6, 0xffffff, s * (L / 2 + 2.6), 2.9, 0, { rz: s * 0.32, ao: 0.2 }); k.box(3, 2.2, 2.6, 0x1b1b1e, s * (L / 2 + 6.2), 4.4, 0, { rz: s * 0.5 }); }
+  k.box(L + 2, 0.7, 6.7, 0x1b1b1e, 0, 3.7, 0, { ao: 0 }); k.box(L - 2, 0.5, 5.6, 0x7a5636, 0, 3.75, 0, { ao: 0 });
+  for (const x of [-8, 2, 11]) k.box(1.6, 0.7, 5.4, 0x8a6442, x, 4.3, 0);
+  k.cyl(0.35, 0.35, 20, 0x8a6442, 3, 5.4, 4.4, 5, { rz: PI / 2 - 0.08 });                       // pagaie posée sur le bord
+  if (r() < 0.6) { k.blob(3.2, 0x2f6f8f, -11, 5.2, 0, { detail: 0, sy: 0.5, jit: 0.3, seed }); k.blob(2, 0xd9d2c0, -6, 4.8, 1, { detail: 0, sy: 0.5, seed: seed + 3 }); }   // filets
+  return { rad: 14 };
+});
+export const fishHut = seed => model((k, t) => {      // case de pêcheur sur pilotis, toit de palmes
+  const r = rng(seed);
+  for (const x of [-11, 11]) for (const z of [-9, 9]) k.cyl(0.9, 1.1, 12, 0x6b4a2e, x, 6, z, 5);
+  k.box(27, 1.2, 23, 0x8a6442, 0, 12, 0); t.box(24, 13, 20, 0xffffff, 0, 19, 0, { ao: 0.25 });
+  k.box(0.6, 8.5, 5.2, 0x3a2a1c, 12.1, 17, -3); k.box(0.6, 4.4, 4.4, 0x24333d, 12.1, 20, 5);       // porte, fenêtre
+  k.gable(30, 9, 27, 0xb89a55, 0, 25.5, 0, { top: 0xd0b56c }); k.box(31, 0.8, 28, 0x9a7f42, 0, 25.6, 0);
+  for (let i = 0; i < 5; i++) k.box(3.4, 0.6, 1.4, 0x8a6442, 14.5 + i * 3.1, 11.2 - i * 2.3, -3);   // échelle-escalier
+  k.cyl(0.4, 0.4, 16, 0x6b4a2e, 16, 8, 9, 5); k.cyl(0.4, 0.4, 16, 0x6b4a2e, 16, 8, -11, 5); k.box(0.4, 0.5, 20, 0x6b4a2e, 16, 15, -1);
+  for (let i = 0; i < 5; i++) k.box(0.5, 4 + r() * 3, 2.2, pick(r, [0xd9d2c0, 0xc0b49a, 0xa9b7c0]), 16, 12, -9 + i * 4);   // poissons / linge qui sèche
+  return { rad: 17 };
+});
+export const sailBoat = seed => model((k, t) => {     // pirogue à voile au large
+  const r = rng(seed);
+  t.box(40, 4, 8, 0xffffff, 0, 1, 0, { ao: 0.2 }); for (const s of [-1, 1]) t.box(8, 3.6, 5.5, 0xffffff, s * 23, 2, 0, { rz: s * 0.35 });
+  k.box(42, 0.8, 8.4, 0x1b1b1e, 0, 3, 0, { ao: 0 }); k.cyl(0.5, 0.6, 34, 0x6b4a2e, 2, 19, 0, 5);
+  k.tri([2.6, 6, 0], [2.6, 35, 0], [-17, 8, 2 + r() * 3], 0xf4efe2, 0xffffff, 0xe6dcc6); k.tri([2.6, 6, 0], [-17, 8, 2], [2.6, 35, 0], 0xe6dcc6);
+  k.box(2.4, 5, 2.4, pick(r, [0x1d8cf8, 0xfb8500, 0xffffff]), -9, 5.4, 0); k.blob(1.5, 0x6b4226, -9, 9, 0, { detail: 0, ao: 0 });        // pêcheur assis
+  return { rad: 22 };
+});
+export const logPile = seed => model(k => {           // grumes empilées (Mbalmayo, ville du bois)
+  const r = rng(seed), L = 46, R0 = 4.2;
+  const rows = [[-9, 0, 9], [-4.5, 4.5], [0]];
+  rows.forEach((row, j) => row.forEach(z => {
+    const rr = R0 * (0.85 + r() * 0.3), y = rr + j * R0 * 1.72, dx = (r() - 0.5) * 6, c = pick(r, [0x7a5636, 0x6b4a2e, 0x8a6442]);
+    k.cyl(rr, rr, L, c, dx, y, z, 8, { rz: PI / 2, ao: 0.15 });
+    for (const s of [-1, 1]) k.cyl(rr * 0.86, rr * 0.86, 0.5, 0xd9b27c, dx + s * (L / 2 + 0.1), y, z, 8, { rz: PI / 2, ao: 0 });
+  }));
+  for (const x of [-16, 16]) for (const z of [-14, 14]) k.box(1.6, 14, 1.6, 0x4d3926, x, 7, z);
+  return { rad: 22 };
+});
+export const hut = seed => model((k, t) => {          // case ronde en terre, toit de chaume
+  const r = rng(seed), R0 = 11 + r() * 2;
+  t.cyl(R0, R0 + 0.6, 13, 0xffffff, 0, 6.5, 0, 10, { ao: 0.3 }); k.cone(R0 + 5, 15, 0xb89a55, 0, 20.5, 0, 10, { top: 0x8f7438 }); k.cyl(R0 + 5.2, R0 + 5.2, 0.8, 0x9a7f42, 0, 13.2, 0, 10);
+  k.box(0.8, 9, 5.5, 0x3a2a1c, R0 + 0.2, 4.6, 0); k.blob(1.2, 0x8f7438, 0, 28.4, 0, { detail: 0, ao: 0 });
+  if (r() < 0.7) { k.cyl(2.6, 2, 3.4, 0x5a4636, R0 + 9, 1.7, 8, 7); k.cyl(1.3, 1.3, 9, 0x8a6442, R0 + 9, 5.5, 8, 5); }   // mortier et pilon
+  return { rad: R0 + 5 };
+});
+export const neon = seed => model((k, t) => {         // enseigne lumineuse sur mât (Bastos la nuit)
+  const r = rng(seed), h = 34 + r() * 10;
+  k.cyl(1, 1.4, h, 0x2b2f36, 0, h / 2, 0, 6); k.box(3, 20, 13, 0x15171c, 0, h + 8, 0, { ao: 0 });
+  for (const s of [-1, 1]) { t.box(0.5, 17, 10.4, 0xffffff, s * 1.7, h + 8, 0, { ao: 0 }); k.box(0.6, 2, 7, 0xffffff, s * 1.75, h + 12, 0, { ao: 0 }); k.box(0.6, 1.2, 5, 0xffffff, s * 1.75, h + 5, 0, { ao: 0 }); }
+  return { rad: 4, glow: h + 8 };
+});
+export const mast = () => model(k => {                // pylône relais des hauteurs (Mont Fébé)
+  const H = 110;
+  for (let j = 0; j < 5; j++) { const y0 = j * H / 5, w0 = 9 - j * 1.5, w1 = 9 - (j + 1) * 1.5, c = j % 2 ? 0xf4f2ec : 0xd9482b;
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) k.cyl(0.5, 0.6, H / 5 + 0.4, c, sx * (w0 + w1) / 2, y0 + H / 10, sz * (w0 + w1) / 2, 4, { rz: -sx * Math.atan2(w0 - w1, H / 5), rx: sz * Math.atan2(w0 - w1, H / 5) });
+    k.box(w1 * 2, 0.5, 0.5, c, 0, y0 + H / 5, w1); k.box(w1 * 2, 0.5, 0.5, c, 0, y0 + H / 5, -w1); k.box(0.5, 0.5, w1 * 2, c, w1, y0 + H / 5, 0); k.box(0.5, 0.5, w1 * 2, c, -w1, y0 + H / 5, 0); }
+  k.cyl(0.4, 0.4, 16, 0xd8d8d8, 0, H + 8, 0, 5); k.cyl(4, 4, 1.4, 0xe8eef2, 3.5, H - 14, 0, 9, { rz: PI / 2 }); k.cyl(3, 3, 1.2, 0xe8eef2, -3, H - 30, 2, 9, { rz: PI / 2 });
+  k.box(12, 9, 10, 0xcfd8dc, 14, 4.5, 0, { top: 0x8a9199 });
+  return { rad: 12 };
+});
+export const boulder = seed => model(k => {           // gros rochers de montagne
+  const r = rng(seed);
+  k.blob(16 + r() * 8, 0x8d8a84, 0, 8, 0, { detail: 0, jit: 0.32, sy: 0.75, seed, top: 0xb9b5ad });
+  k.blob(10 + r() * 5, 0x7d7a75, 15 + r() * 5, 4.5, r() * 12 - 6, { detail: 0, jit: 0.3, sy: 0.7, seed: seed + 1, top: 0xa9a59d });
+  k.blob(7, 0x96938c, -14, 3, 8, { detail: 0, jit: 0.3, sy: 0.6, seed: seed + 2, top: 0xb9b5ad });
+  if (r() < 0.6) k.blob(5, 0x4c8a45, 4, 15, 3, { detail: 0, sy: 0.4, jit: 0.3, seed: seed + 5 });      // mousse
+  return { rad: 24 };
+});
+export const floodlight = () => model(k => {          // projecteur de stade
+  const H = 84;
+  k.cyl(1.3, 2.4, H, 0x8a9199, 0, H / 2, 0, 6, { top: 0xb9c0c6 }); k.box(3, 15, 26, 0x2b2f36, 1.2, H + 5, 0, { rz: -0.22 });
+  for (let a = 0; a < 3; a++) for (let b = 0; b < 4; b++) k.box(0.7, 3.4, 4.6, 0xfff6cf, 3.1 + (a - 1) * 0.9, H + 0.6 + a * 4.4, -9 + b * 6, { rz: -0.22, ao: 0 });
+  return { rad: 4 };
+});
+export const container = seed => model((k, t) => {    // conteneurs empilés (zone de fret de Mvan)
+  const r = rng(seed), two = r() < 0.6;
+  const one = (K, y, dz, dx) => { K.box(48, 19, 19, 0xffffff, dx, y + 9.5, dz, { ao: 0.2 }); for (let i = -5; i <= 5; i++) k.box(0.6, 17, 19.4, 0x22262c, dx + i * 4.2, y + 9.5, dz, { ao: 0 }); k.box(0.5, 16, 8.4, 0x30343a, dx + 24.1, y + 9.5, dz - 4.6, { ao: 0 }); k.box(0.5, 16, 8.4, 0x30343a, dx + 24.1, y + 9.5, dz + 4.6, { ao: 0 }); };
+  one(t, 0, 0, 0); if (two) one(t, 19, 0, (r() - 0.5) * 6);
+  return { rad: 26 };
+});
+export const direction = () => model(k => {           // grand panneau de direction (échangeur)
+  for (const z of [-17, 17]) k.cyl(1, 1.3, 46, 0x8a9199, 0, 23, z, 6);
+  k.box(1.6, 20, 44, 0x1f5fae, 0, 38, 0, { ao: 0 }); k.box(1.8, 21.4, 45.4, 0xf4f2ec, -0.2, 38, 0, { ao: 0 });
+  for (const [y, w] of [[43, 30], [38, 22], [33, 26]]) k.box(0.4, 2, w, 0xf4f2ec, 1, y, -3 - (30 - w) / 2, { ao: 0 });
+  for (const y of [43, 38, 33]) { k.box(0.4, 1.2, 5, 0xf4f2ec, 1, y, 17, { ao: 0 }); k.box(0.4, 3, 1.2, 0xf4f2ec, 1, y, 19, { ao: 0 }); }
+  return { rad: 8 };
+});

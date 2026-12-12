@@ -21,36 +21,42 @@ const THEMES = {
     laterite: 0xd4592a, earth: 0xc79a6c
   },
   1: { // Ovale du Mfoundi — centre-ville en plein midi : lumière franche, immeubles partout
+    add: { build: { stade: ['floodlight', 'floodlight'], carrefour: ['direction'] } },
     zones: [[0.06, 'stade'], [0.3, 'carrefour'], [0.52, 'quartier'], [0.7, 'marche'], [0.94, 'quartier'], [1.01, 'stade']],
     sky: { top: 0x1c6fe0, mid: 0x6fbcf5, hor: 0xe6f2f6 }, sunCol: 0xfff4dc, sunInt: 3.3, sunDir: [0.3, 0.85, 0.25],
     hemi: [0xcfe6ff, 0xb39a78, 1.45], fog: [600, 4600], exposure: 1.0, cloud: 0xb9c2c9, sand: true, relief: 0.5,
     laterite: 0xc9562a, earth: 0xc9a27a
   },
   2: { // Serpent du Mont Fébé — montagne au petit matin : brume fraîche, reliefs marqués, peu de constructions
+    add: { build: { vert: ['boulder', 'boulder', 'boulder'] }, front: { vert: ['boulder', 'rock'] }, masts: 4 },
     zones: [[0.05, 'stade'], [0.2, 'residentiel'], [0.62, 'vert'], [0.74, 'residentiel'], [0.95, 'vert'], [1.01, 'stade']],
     sky: { top: 0x3f86d6, mid: 0xa5d3ee, hor: 0xf3e6da }, sunCol: 0xffe9cf, sunInt: 2.9, sunDir: [-0.5, 0.45, 0.5],
     hemi: [0xcfe4ff, 0x8fa07a, 1.4], fog: [340, 3300], exposure: 1.0, cloud: 0xc3c9cf, relief: 1.7,
     laterite: 0xb9502a, earth: 0xb08a66
   },
   3: { // Corniche de Kribi — bord de mer : sable clair, cocotiers, océan turquoise
+    add: { build: { plage: ['fishHut', 'fishHut', 'fishHut'] }, front: { plage: ['pirogue', 'pirogue', 'pirogue', 'pirogue'] }, boats: 9, birds: 0xf4f2ec },
     zones: [[0.05, 'stade'], [0.42, 'plage'], [0.55, 'marche'], [0.7, 'plage'], [0.84, 'residentiel'], [0.95, 'plage'], [1.01, 'stade']],
     sky: { top: 0x1877e6, mid: 0x74caf7, hor: 0xdff5f2 }, sunCol: 0xfff1d0, sunInt: 3.4, sunDir: [0.4, 0.7, -0.45],
     hemi: [0xcdeeff, 0xd9c08a, 1.55], fog: [650, 5200], exposure: 1.0, cloud: 0xc4cdd2, sand: true, relief: 0.35,
     ground: 'sand', sea: { dir: [0, -1], col: 0x19a7c4 }, laterite: 0xe2c592, earth: 0xe6d2a6
   },
   4: { // Forêt de Mbalmayo — jungle : lumière verte tamisée, grands fromagers, brume proche
+    add: { build: { jungle: ['hut', 'hut', 'logPile'] }, front: { jungle: ['logPile', 'logPile'] } },
     zones: [[0.04, 'stade'], [0.97, 'jungle'], [1.01, 'stade']],
     sky: { top: 0x2f7fb8, mid: 0x8fc9c4, hor: 0xd6ead0 }, sunCol: 0xf4f7c8, sunInt: 2.7, sunDir: [0.35, 0.8, -0.3],
     hemi: [0xc6ecd2, 0x5f7a4a, 1.45], fog: [260, 2600], exposure: 1.0, cloud: 0xb4c4bc, relief: 1.25,
     laterite: 0xb5492a, earth: 0x9a7a55
   },
   5: { // Bastos by Night — la ville la nuit : clair de lune bleuté, lampadaires allumés, étoiles
+    add: { build: { stade: ['floodlight', 'floodlight'] }, front: { quartier: ['neon', 'neon', 'neon', 'neon'], carrefour: ['neon', 'neon', 'neon'] } },
     zones: [[0.06, 'stade'], [0.28, 'quartier'], [0.42, 'carrefour'], [0.6, 'residentiel'], [0.8, 'quartier'], [0.94, 'carrefour'], [1.01, 'stade']],
     sky: { top: 0x060b26, mid: 0x15255c, hor: 0x39407c }, sunCol: 0xa9c0ff, sunInt: 1.7, sunDir: [-0.4, 0.7, 0.35],
     hemi: [0x6c86d8, 0x3a3358, 1.5], fog: [420, 3600], exposure: 1.0, cloud: 0x1c2450, night: true, relief: 0.7,
     laterite: 0x8a4a3a, earth: 0x8a7868
   },
   6: { // Échangeur de Mvan — périphérie de Yaoundé en fin de matinée : pont routier, quartiers et verdure
+    add: { build: { vert: ['container', 'container', 'direction'], quartier: ['container'] }, front: { vert: ['direction'] } },
     zones: [[0.06, 'stade'], [0.2, 'quartier'], [0.34, 'vert'], [0.5, 'residentiel'], [0.62, 'marche'], [0.8, 'vert'], [0.94, 'quartier'], [1.01, 'stade']],
     sky: { top: 0x2274dc, mid: 0x80c6f3, hor: 0xf1ecd6 }, sunCol: 0xfff0d2, sunInt: 3.1, sunDir: [0.5, 0.7, 0.3],
     hemi: [0xcbe4ff, 0xb39a70, 1.45], fog: [560, 4500], exposure: 1.0, cloud: 0xb4bcc2, sand: true, relief: 0.8,
@@ -472,7 +478,10 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     lamp: [PR.lamp], pole: [47, 48].map(s => () => PR.utilityPole(s)), billboard: [PR.billboard], signBoard: [PR.signBoard], chevron: [PR.chevron], flag: [PR.flag],
     wall: [PR.wall], jersey: [PR.jersey], rail: [PR.rail], tyres: [PR.tyres],
     taxi: [PR.taxiParked], car: [PR.carParked], minibus: [49, 50].map(s => () => PR.minibus(s)), moto: [() => PR.motoParked(51), () => PR.motoParked(52, true)], cart: [53, 54].map(s => () => PR.handcart(s)),
-    hill: [55, 56, 57].map(s => () => PR.hill(s)), cloud: [58, 59, 60].map(s => () => PR.cloud(s))
+    hill: [55, 56, 57].map(s => () => PR.hill(s)), cloud: [58, 59, 60].map(s => () => PR.cloud(s)),
+    pirogue: [61, 62, 63].map(s => () => PR.pirogue(s)), fishHut: [64, 65].map(s => () => PR.fishHut(s)), logPile: [66, 67].map(s => () => PR.logPile(s)), hut: [68, 69, 70].map(s => () => PR.hut(s)),
+    neon: [71, 72, 73].map(s => () => PR.neon(s)), mast: [PR.mast], boulder: [74, 75, 76].map(s => () => PR.boulder(s)), floodlight: [PR.floodlight],
+    container: [77, 78, 79].map(s => () => PR.container(s)), direction: [PR.direction]
   };
   // décor modélisé dans Blender : remplace le procédural dès que le GLB est chargé (sinon repli procédural)
   const GLB = { boutique: ['boutique'], house: ['maison'], stall: ['etal'], moto: ['benskin'], palm: ['palmier'], imm3: ['immeuble'], imm4: ['immeuble_chantier', 'immeuble'],
@@ -498,7 +507,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     return true;
   }
   // pose un modèle ; ang = direction (repère du jeu) vers laquelle regarde sa façade
-  const lamps = [];
+  const lamps = [], glows = [], smokes = [], anims = [];
   function place(key, x, z, ang, o = {}) {
     if (key !== 'hill' && inCross(x, z, 150)) return null;      // rien dans l'emprise du pont
     if (T.cut && key !== 'hill') { const ct = T.cutAt(x, z, 999); if (ct && Math.abs(ct.l) < T.cut.w + 30) return null; }   // ni dans le raccourci
@@ -509,6 +518,9 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     if (r > 12 && !VEG.has(key) && !o.ghost) { const q = r * 0.55; gy = Math.min(gy, groundH(x + q, z + q), groundH(x - q, z + q), groundH(x + q, z - q), groundH(x - q, z - q)); }
     const it = { x, z, y: gy, ry: -ang, s, sx: o.sx, sy: o.sy, sz: o.sz, color: o.color, shade: o.shade };
     if (key === 'lamp') lamps.push([x, gy, z, ang]);
+    if (key === 'neon') glows.push([x, gy + (mdl.glow || 40), z, o.color || 0xffffff, 70]);
+    if (key === 'floodlight') glows.push([x + Math.cos(ang) * 4, gy + 88, z + Math.sin(ang) * 4, 0xfff3c4, 130]);
+    if (key === 'stall' && smokes.length < 10 && R() < 0.35) smokes.push([x, gy + 13, z]);
     const id = key + '#' + v; if (!lists.has(id)) lists.set(id, []); lists.get(id).push(it);
     if (!o.ghost) { const ck = cellKey(x, z); if (!occ.has(ck)) occ.set(ck, []); occ.get(ck).push([x, z, r]); }
     if (mdl.signs) {
@@ -581,12 +593,23 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     residentiel: ['wall'], stade: ['flag'], vert: ['bush', 'rock', 'banana', 'bush', 'bush'],
     plage: ['parasol', 'parasol', 'person', 'vendor', 'stall', 'cart', 'parasol', 'bush', 'person'], jungle: ['bush', 'banana', 'rock', 'bush', 'banana', 'bush']
   };
+  if (TH.add) for (const [L, src] of [[BUILD, TH.add.build], [FRONT, TH.add.front]]) for (const z in (src || {})) L[z] = L[z].concat(src[z]);
+  const NEON = [0xff3df2, 0x2ee6ff, 0xffb703, 0xb48cff, 0xffffff, 0xff7a3d];
   const spec = (key, z) => {
     if (VEG.has(key) || key === 'rock') return { key, ang: 'rand', s: 0.8 + R() * 0.5, gap: (key === 'bush' || key === 'rock' ? 26 + R() * 40 : 44 + R() * 50) / D, shade: vegShade() };
     switch (key) {
       case 'boutique': case 'house': return { key, color: wallCol(), gap: 56 + R() * (z === 'residentiel' ? 40 : 8), jit: 0.1 };
       case 'imm3': case 'imm4': return { key, color: wallCol(), gap: 82 + R() * 10 };
       case 'billboard': return { key, gap: 120, jit: 0.3 };
+      case 'pirogue': return { key, ang: 'rand', gap: 40 + R() * 40, color: pick([0x1d8cf8, 0xffb703, 0xf4f2ec, 0x2ec4b6, 0xfb8500, 0xe63946]) };
+      case 'fishHut': return { key, gap: 70 + R() * 50, color: pick([0xd9b27c, 0xc9a56a, 0xe6cfa0, 0xbfe0d2, 0xf4b6a6]), jit: 0.5 };
+      case 'hut': return { key, gap: 60 + R() * 50, color: pick([0xc98a5a, 0xb8774a, 0xd9a273, 0xa86b42]), ang: 'rand' };
+      case 'logPile': return { key, ang: 'along', gap: 70 + R() * 60 };
+      case 'neon': return { key, gap: 60 + R() * 50, color: pick(NEON), jit: 0.4 };
+      case 'boulder': return { key, ang: 'rand', gap: 60 + R() * 70, s: 0.8 + R() * 0.7 };
+      case 'floodlight': return { key, gap: 150 };
+      case 'container': return { key, ang: 'along', gap: 64 + R() * 30, color: pick([0x1f6fb2, 0xc0562b, 0x2a8a8a, 0xd9d2c0, 0x8a3f2c, 0x3f4a5a]) };
+      case 'direction': return { key, gap: 260, jit: 0.2 };
       case 'taxi': return { key, ang: 'along', gap: 34 + R() * 10 };
       case 'car': case 'minibus': return { key, ang: 'along', gap: 40 + R() * 16, color: pick([0xffffff, 0xc0c4c8, 0x1f6fb2, 0x8a1c1c, 0x2b2b30, 0x1e8a4c, 0xd9d2c0]) };
       case 'moto': return { key, ang: 'along', gap: 16 + R() * 14, color: cloth() };
@@ -628,6 +651,64 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
       const i = Math.floor(R() * N), s = R() < 0.5 ? -1 : 1, off = half + 14 + R() * R() * 260, q = P(i, s * off);
       if (T.nearest(q[0], q[2]).d < half + 12) continue;
       place('tuft', q[0], q[2], R() * TAU, { force: true, ghost: true, s: 0.45 + R() * 0.55, shade: vegShade() });
+    }
+  }
+
+  // --- éléments propres au circuit, hors rangées ---
+  if (TH.add && TH.add.masts) for (let k = 0, n = 0; k < 400 && n < TH.add.masts; k++) {          // pylônes relais sur les hauteurs
+    const x = B.minX - 300 + R() * (B.maxX - B.minX + 600), z = B.minY - 300 + R() * (B.maxY - B.minY + 600), d = T.nearest(x, z).d;
+    if (d > 260 && d < 700 && groundH(x, z) > 40 && place('mast', x, z, R() * TAU, { minTrack: 240 })) n++;
+  }
+  const flatMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  if (TH.add && TH.add.boats && seaS) {                                                          // pirogues à voile au large, qui tanguent
+    const [sx, sz] = TH.sea.dir, off = -seaS(0, 0), u0 = cx * -sz + cz * sx, boats = [];
+    for (let k = 0; k < TH.add.boats; k++) {
+      const mdl = PR.sailBoat(80 + k), d = 150 + R() * 620, u = u0 + (R() - 0.5) * ext * 1.5, g = new THREE.Group();
+      g.add(new THREE.Mesh(mdl.fixed, flatMat));
+      if (mdl.tint) g.add(new THREE.Mesh(mdl.tint, new THREE.MeshLambertMaterial({ vertexColors: true, color: pick([0x1d8cf8, 0xffb703, 0xf4f2ec, 0xfb8500, 0x2ec4b6]) })));
+      g.position.set(sx * (off + d) - sz * u, -3.4, sz * (off + d) + sx * u); g.rotation.y = R() * TAU; g.scale.setScalar(1.3 + R() * 0.5);
+      g.userData = { ph: R() * TAU, vx: (R() - 0.5) * 7, vz: (R() - 0.5) * 7 }; scene.add(g); boats.push(g);
+    }
+    anims.push(t => { for (const g of boats) { const u = g.userData; g.position.y = -3.4 + Math.sin(t * 0.9 + u.ph) * 0.8; g.rotation.z = Math.sin(t * 0.7 + u.ph) * 0.06; g.rotation.x = Math.cos(t * 0.8 + u.ph) * 0.04; } });
+  }
+  if (!TH.night) {                                                                               // oiseaux : vols qui tournent au-dessus du circuit
+    const nb = Q.tier === 'low' ? 9 : 21, pos = new Float32Array(nb * 18), bs = [];
+    const fl = [0, 1, 2].map(() => { const i = Math.floor(R() * N), q = T.pts[i]; return [q[0] + (R() - 0.5) * 500, q[1] + (R() - 0.5) * 500]; });
+    for (let k = 0; k < nb; k++) bs.push({ c: fl[k % 3], r: 150 + R() * 190, ph: R() * TAU, y: 170 + R() * 130, sp: (0.14 + R() * 0.08) * (k % 3 === 1 ? -1 : 1), fp: R() * TAU, sz: 0.8 + R() * 0.5 });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: (TH.add && TH.add.birds) || 0x2b2f36, side: THREE.DoubleSide })); m.frustumCulled = false; scene.add(m);
+    anims.push(t => {
+      for (let k = 0; k < nb; k++) {
+        const b = bs[k], a = b.ph + t * b.sp, ca = Math.cos(a), sa = Math.sin(a), sg = Math.sign(b.sp), x = b.c[0] + ca * b.r, z = b.c[1] + sa * b.r, y = b.y + Math.sin(t * 0.5 + b.ph) * 12;
+        const fx = -sa * sg, fz = ca * sg, w = 11 * b.sz, flap = Math.sin(t * 7 + b.fp) * 5 * b.sz, o = k * 18;
+        const nx = x + fx * 6 * b.sz, nz = z + fz * 6 * b.sz, tx = x - fx * 4 * b.sz, tz = z - fz * 4 * b.sz;
+        pos.set([nx, y, nz, tx, y, tz, x - fz * w, y + flap, z + fx * w, nx, y, nz, x + fz * w, y + flap, z - fx * w, tx, y, tz], o);
+      }
+      g.attributes.position.needsUpdate = true;
+    });
+  }
+  if (smokes.length && Q.tier !== 'low') {                                                       // fumée des grillades au marché
+    const PER = 6, n = smokes.length * PER, pos = new Float32Array(n * 3), col = new Float32Array(n * 4);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    const puff = canvasTex(64, 64, c => { const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64); });
+    const m = new THREE.Points(g, new THREE.PointsMaterial({ map: puff, size: 26, vertexColors: true, transparent: true, depthWrite: false })); m.frustumCulled = false; scene.add(m);
+    anims.push(t => {
+      for (let k = 0; k < n; k++) {
+        const sm = smokes[(k / PER) | 0], age = (t * 0.22 + (k % PER) / PER + ((k / PER) | 0) * 0.37) % 1;
+        pos[k * 3] = sm[0] + Math.sin(age * 5 + k) * 4 * age + age * 9; pos[k * 3 + 1] = sm[1] + age * 46; pos[k * 3 + 2] = sm[2] + Math.cos(age * 4 + k * 2) * 4 * age;
+        col[k * 4] = col[k * 4 + 1] = col[k * 4 + 2] = 0.86; col[k * 4 + 3] = Math.sin(age * Math.PI) * 0.5;
+      }
+      g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true;
+    });
+  }
+  if (glows.length) {                                                                            // halos colorés : néons, projecteurs
+    const dot = canvasTex(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
+    for (const size of [70, 130]) {
+      const L = glows.filter(q => q[4] === size); if (!L.length) continue;
+      const gp = [], gc = [], c = new THREE.Color(); for (const q of L) { gp.push(q[0], q[1], q[2]); c.set(q[3]); gc.push(c.r, c.g, c.b); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
+      const m = new THREE.Points(g, new THREE.PointsMaterial({ map: dot, size: TH.night ? size : size * 0.4, vertexColors: true, transparent: true, opacity: TH.night ? 1 : 0.5, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      m.frustumCulled = false; scene.add(m);
     }
   }
 
@@ -676,8 +757,8 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   // --- création des maillages instanciés ---
   const CH = 950;
   // distance d'affichage par lot : les petits objets disparaissent tôt, les bâtiments plus tard, les grands repères jamais
-  const SMALL = new Set(['person', 'vendor', 'stall', 'parasol', 'cart', 'moto', 'callbox', 'tuft', 'bush', 'rock', 'flag', 'wall', 'banana', 'pole', 'lamp', 'tyres', 'car', 'taxi', 'minibus']);
-  const KEEP = new Set(['hill', 'imm3', 'imm4', 'billboard', 'station']);
+  const SMALL = new Set(['person', 'vendor', 'stall', 'parasol', 'cart', 'moto', 'callbox', 'tuft', 'bush', 'rock', 'flag', 'wall', 'banana', 'pole', 'lamp', 'tyres', 'car', 'taxi', 'minibus', 'pirogue', 'logPile', 'neon']);
+  const KEEP = new Set(['hill', 'imm3', 'imm4', 'billboard', 'station', 'mast', 'floodlight']);
   const lodK = Q.tier === 'low' ? 0.6 : Q.tier === 'medium' ? 0.8 : 1, lods = [];
   for (const [id, all] of lists) {
     const [key, v] = id.split('#'), mdl = getModel(key, +v), veg = VEG.has(key), cast = !!Q.shadow && !NOSHADOW.has(key) && !(Q.tier !== 'high' && SMALL.has(key));
@@ -713,6 +794,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     sun, info,
     update(dt, camera, fx, fz) {
       uTime.value += dt;
+      for (const f of anims) f(uTime.value);
       sky.position.copy(camera.position);
       cloudGroup.rotation.y += dt * 0.004;
       sun.position.set(fx + sunDir.x * 700, sunDir.y * 700, fz + sunDir.z * 700); sun.target.position.set(fx, 0, fz);
