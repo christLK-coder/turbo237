@@ -834,10 +834,10 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     const PAL = [0xffb703, 0xffffff, 0xffd23f, 0x1d8cf8, 0xf15bb5, 0x2ec4b6, 0xfb8500];
     for (let k = 0; k < n; k++) { cs.push([(R() - 0.5) * 2 * (half + 70), (R() - 0.5) * 260, R() * 95, 13 + R() * 12, R() * TAU]); c.set(PAL[k % PAL.length]).toArray(col, k * 3); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const m = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.6, vertexColors: true, transparent: true, opacity: 0.95 })); m.frustumCulled = false; scene.add(m);
+    const m = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.4, vertexColors: true, transparent: true, opacity: 0.95 })); m.frustumCulled = false; scene.add(m);
     anims.push(t => {
       for (let k = 0; k < n; k++) {
-        const q = cs[k], y = 95 - ((q[2] + t * q[3]) % 95), l = q[0] + Math.sin(t * 1.3 + q[4]) * 6, a = q[1] + Math.cos(t * 0.9 + q[4]) * 5;
+        const q = cs[k], y = 100 - ((q[2] + t * q[3]) % 66), l = q[0] + Math.sin(t * 1.3 + q[4]) * 6, a = q[1] + Math.cos(t * 0.9 + q[4]) * 5;
         pos[k * 3] = P0[0] + D0[0] * a - D0[1] * l; pos[k * 3 + 1] = h0 + y; pos[k * 3 + 2] = P0[1] + D0[1] * a + D0[0] * l;
       }
       g.attributes.position.needsUpdate = true;
