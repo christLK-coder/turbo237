@@ -126,25 +126,44 @@ fetch('/info').then(r => r.json()).then(i => {
 
 // ================= RÉSEAU =================
 function connect() {
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onmessage = e => handle(JSON.parse(e.data));
-  ws.onclose = () => {
-    if (phase === 'join') { $('joinErr').textContent = 'Connexion perdue. Recharge la page.'; return; }
-    // coupure en cours de partie : on tente de reprendre sa place pendant 12 s avant de recharger
-    if (!lostAt) lostAt = Date.now();
-    $('netLost').style.display = 'block';
-    if (Date.now() - lostAt > 12000) return location.reload();
-    setTimeout(connect, 900);
-  };
-  ws.onerror = () => {};
+  const s = ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  lastMsg = Date.now(); fresh = true;
+  s.onmessage = e => { if (s !== ws) return; lastMsg = Date.now(); fresh = false; handle(JSON.parse(e.data)); };
+  s.onclose = () => { if (s === ws) netLost(); };
+  s.onerror = () => {};
 }
-let lostAt = 0, myToken = null;
+// Connexion perdue (fermée, ou muette depuis trop longtemps) : on réessaie tout seul. Une fois dans le salon ou en
+// course, on reprend sa place (points, voiture, course en cours) ; le serveur la garde 45 s.
+function netLost() {
+  const old = ws; ws = null;
+  if (old) { old.onclose = old.onmessage = null; try { old.close(); } catch {} }
+  if (!lostAt) { lostAt = Date.now(); tries = 0; }
+  if (phase === 'join') $('joinErr').textContent = 'Serveur injoignable — nouvelle tentative…';
+  else {
+    if (Date.now() - lostAt > 40000) return location.reload();
+    $('netLost').style.display = 'block';
+  }
+  clearTimeout(retryT); retryT = setTimeout(connect, Math.min(2500, 500 + 350 * tries++));
+}
+let lostAt = 0, myToken = null, lastMsg = 0, retryT = 0, tries = 0, curRace = 0, fresh = true;
+// le serveur envoie un signe de vie toutes les 5 s : plus rien depuis 11 s → la connexion est morte, on la relance
+// (4 s seulement pour une tentative qui n'a encore rien reçu : on ne reste pas bloqué sur un essai sans réponse)
+setInterval(() => { if (ws && Date.now() - lastMsg > (fresh ? 4000 : 11000)) netLost(); }, 1000);
+function backToLobby() {
+  phase = 'lobby'; $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
+  if (race) race.end(); if (audio) audio.music.play('menu');
+  show('s-lobby'); renderLobby();
+}
 const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 
 function handle(m) {
   switch (m.t) {
-    case 'welcome': if (lostAt && myToken) { send({ t: 'resume', id: myId, token: myToken }); break; } myId = m.id; myToken = m.token; COLORS = m.colors; break;
-    case 'resumed': lostAt = 0; $('netLost').style.display = 'none'; break;
+    case 'welcome':
+      if (lostAt && myToken && phase !== 'join') { send({ t: 'resume', id: myId, token: myToken, race: phase === 'race' ? curRace : 0 }); break; }
+      if (lostAt) { lostAt = 0; $('joinErr').textContent = ''; $('joinBtn').disabled = false; }
+      myId = m.id; myToken = m.token; COLORS = m.colors; break;
+    case 'pg': send({ t: 'pg' }); break;
+    case 'resumed': lostAt = 0; $('netLost').style.display = 'none'; if (phase === 'race' && !m.same) backToLobby(); break;
     case 'resumeFail': location.reload(); break;
     case 'full': $('joinErr').textContent = 'La partie est pleine (8 pilotes max).'; $('joinBtn').disabled = false; break;
     case 'lobby': lobby = m; if (phase === 'join' && m.players.some(p => p.id === myId)) { phase = 'lobby'; show('s-lobby'); } renderLobby(); break;
@@ -364,7 +383,7 @@ function startRace(m) {
   show(null);
   $('hud').classList.remove('hidden');
   if (isTouch) $('touch').classList.remove('hidden');
-  phase = 'race';
+  phase = 'race'; curRace = m.raceNo | 0;
   if (audio) { audio.resume(); audio.music.play('race'); }
   race = new Race(m);
 }
@@ -747,7 +766,11 @@ class Race {
       if (s[9]) {   // horloge propre à chaque voiture : plus petit écart observé (les paquets en retard ne le faussent pas)
         const o = Date.now() - s[9]; c.off = c.off == null ? o : Math.min(c.off + 0.5, o);
         const B = c.buf || (c.buf = []);
-        if (!B.length || s[9] > B[B.length - 1].t) { B.push({ t: s[9], x: s[1], y: s[2], a: s[3], vx: s[5], vy: s[6] }); if (B.length > 10) B.shift(); }
+        if (!B.length || s[9] > B[B.length - 1].t) {
+          B.push({ t: s[9], x: s[1], y: s[2], a: s[3], vx: s[5], vy: s[6] }); if (B.length > 26) B.shift();
+          // irrégularité du réseau : pire retard récent par rapport au meilleur trajet (redescend doucement)
+          c.jit = Math.max(Math.min(400, o - c.off), (c.jit || 0) - 1);
+        }
       }
     }
     if (m.o) for (const o of m.o) { const ob = this.objects[o[0]]; if (!ob) continue; if (ob.cool <= 0) { ob.x = lerp(ob.x, o[1], 0.5); ob.y = lerp(ob.y, o[2], 0.5); } ob.vx = o[3]; ob.vy = o[4]; }
@@ -1154,7 +1177,11 @@ class Race {
       if (c.id === myId) continue;
       // interpolation entre instantanés : on affiche les autres ~120 ms dans le passé, entre deux positions reçues
       // (courbe de Hermite avec leurs vitesses) → mouvement régulier même si les paquets arrivent par à-coups.
-      const B = c.buf, rt = Date.now() - (c.off || 0) - 130;
+      // Le recul s'adapte au réseau : ~130 ms en Wi-Fi local, jusqu'à 380 ms sur une liaison internet irrégulière
+      // (il grandit vite quand les paquets tardent, et redescend lentement quand la liaison se calme).
+      const want = clamp(70 + (c.jit || 0) * 1.15, 120, 380); if (c.delay == null) c.delay = Math.max(130, want);
+      c.delay += clamp(want - c.delay, -25 * dt, 140 * dt);
+      const B = c.buf, rt = Date.now() - (c.off || 0) - c.delay, ox = c.x, oy = c.y, ovx = c.vx || 0, ovy = c.vy || 0;
       if (B && B.length >= 2 && rt > B[0].t) {
         let j = B.length - 1; while (j > 0 && B[j - 1].t > rt) j--;
         const s0 = B[Math.max(0, j - 1)], s1 = B[j];
@@ -1164,9 +1191,21 @@ class Race {
           c.x = h0 * s0.x + h1 * T * s0.vx + h2 * s1.x + h3 * T * s1.vx; c.y = h0 * s0.y + h1 * T * s0.vy + h2 * s1.y + h3 * T * s1.vy;
           c.a = angLerp(s0.a, s1.a, u); c.vx = lerp(s0.vx, s1.vx, u); c.vy = lerp(s0.vy, s1.vy, u);
         } else {                                              // rien de plus récent : on prolonge brièvement le dernier état
-          const e = Math.min(0.25, (rt - s1.t) / 1000); c.x = s1.x + s1.vx * e; c.y = s1.y + s1.vy * e; c.a = s1.a; c.vx = s1.vx; c.vy = s1.vy;
+          const e = (rt - s1.t) / 1000, ee = Math.min(0.3, e), still = e > 0.3; c.x = s1.x + s1.vx * ee; c.y = s1.y + s1.vy * ee; c.a = s1.a; c.vx = still ? 0 : s1.vx; c.vy = still ? 0 : s1.vy;
         }
+        // Anti-saut : si la position calculée fait un bond (paquet en retard, reprise après un trou), on n'affiche
+        // pas le bond : l'écart est absorbé puis résorbé en ~0,3 s. La voiture glisse au lieu de se téléporter.
+        if (c.rx != null) {
+          const el = clamp((rt - c.rt) / 1000, 0, 0.1), jx = c.x - (c.rx + ovx * el), jy = c.y - (c.ry + ovy * el), ja = Math.atan2(Math.sin(c.a - c.ra), Math.cos(c.a - c.ra));
+          if (jx * jx + jy * jy > 6) { c.ex -= jx; c.ey -= jy; }
+          if (Math.abs(ja) > 0.25) c.ea -= ja;
+          if (c.ex * c.ex + c.ey * c.ey > 150 * 150) { c.ex = c.ey = c.ea = 0; }   // trop loin : on recale d'un coup
+        } else { c.ex = ox - c.x; c.ey = oy - c.y; c.ea = 0; if (c.ex * c.ex + c.ey * c.ey > 150 * 150) c.ex = c.ey = 0; }
+        c.rx = c.x; c.ry = c.y; c.ra = c.a; c.rt = rt;
+        const kd = Math.exp(-9 * dt); c.ex *= kd; c.ey *= kd; c.ea *= kd;
+        c.x += c.ex; c.y += c.ey; c.a += c.ea;
       } else {
+        c.rx = null;
         c.tx += c.tvx * dt; c.ty += c.tvy * dt;
         const k = 1 - Math.exp(-12 * dt);
         c.x = lerp(c.x, c.tx, k); c.y = lerp(c.y, c.ty, k); c.a = angLerp(c.a, c.ta, k);

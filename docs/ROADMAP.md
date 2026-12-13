@@ -247,3 +247,11 @@ Suite à une capture de jeu (Kribi : route recouverte, pirogue dans la barrière
 - **Accessible** : rejoindre en un lien/QR, clavier ou tactile, zéro installation pour les invités.
 
 Licences de toute ressource ajoutée : voir `docs/ASSET_LICENSES.md` (CC0 ou maison uniquement).
+## Jeu à distance : lissage réseau et reconnexion (2026-12-13)
+
+- **Lissage adaptatif** des autres voitures (`stepOthers`) : le recul d'affichage suit l'irrégularité mesurée de la liaison (120 ms en Wi-Fi local, jusqu'à 380 ms par internet) ; tampon de 26 instantanés.
+- **Anti-saut** : un bond de position (paquet en retard, reprise après un trou) est absorbé puis résorbé en ~0,3 s au lieu d'une téléportation.
+- **Reconnexion automatique** : signe de vie serveur toutes les 5 s (connexion muette coupée après ~10 s), le client relance seul la connexion et reprend sa place (points, voiture, course en cours) ; place gardée 45 s. Si la course a fini pendant la coupure, retour au salon. Un hôte coupé ne bloque plus le salon. L'écran d'accueil réessaie aussi tout seul.
+- **Chargement à distance** : fichiers servis en gzip (three.js 1,3 Mo → ~0,3 Mo) et réponses 304 quand le navigateur a déjà la bonne version.
+- **Mesuré** (2 joueurs, relais ajoutant 40–250 ms de retard irrégulier + pointes de 350 ms) : variation moyenne de vitesse affichée 110 → 20 unités/s, à-coups 52 → 5 sur 12 s ; liaison propre inchangée. Coupure nette : reprise en moins d'1 s. Liaison figée 20 s : reprise ~5 s après le retour.
+- **Non vérifié** : partie réelle entre deux box internet et sur téléphone en 4G.

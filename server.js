@@ -4,12 +4,16 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
 const { TRACKS, buildTrack } = require('./public/tracks.js');
 
 const PORT = parseInt(process.argv[2] || process.env.PORT || '3000', 10);
 const PUB = path.join(__dirname, 'public');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8' };
+// Par internet, tout passe par la connexion du PC hôte : fichiers compressés (gzip, gardés en mémoire) et
+// réponse « 304 » quand le navigateur a déjà la bonne version → chargement bien plus rapide chez les amis.
+const ZIP = new Set(['.html', '.js', '.css', '.svg', '.json', '.txt', '.glb']), zipCache = new Map();
 const COLORS = ['#e63946', '#1d8cf8', '#2ec4b6', '#9b5de5', '#f15bb5', '#fb8500', '#8ac926', '#ffffff'];
 const POINTS = [10, 7, 5, 3, 2, 1, 1, 1];
 const MAX_PLAYERS = 8;
@@ -34,10 +38,21 @@ const server = http.createServer((req, res) => {
   if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
   const f = path.normalize(path.join(PUB, p));
   if (!f.startsWith(PUB)) { res.writeHead(403); return res.end(); }
-  fs.readFile(f, (e, d) => {
-    if (e) { res.writeHead(404); return res.end('404'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(d);
+  fs.stat(f, (e, st) => {
+    if (e || !st.isFile()) { res.writeHead(404); return res.end('404'); }
+    const ext = path.extname(f).toLowerCase(), tag = `"${st.size}-${Math.round(st.mtimeMs)}"`;
+    const head = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: tag, Vary: 'Accept-Encoding' };
+    if (req.headers['if-none-match'] === tag) { res.writeHead(304, head); return res.end(); }
+    const gz = ZIP.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || ''), hit = gz && zipCache.get(f);
+    if (hit && hit.tag === tag) { head['Content-Encoding'] = 'gzip'; res.writeHead(200, head); return res.end(hit.buf); }
+    fs.readFile(f, (e2, d) => {
+      if (e2) { res.writeHead(404); return res.end('404'); }
+      if (!gz) { res.writeHead(200, head); return res.end(d); }
+      zlib.gzip(d, (e3, buf) => {
+        if (e3) { res.writeHead(200, head); return res.end(d); }
+        zipCache.set(f, { tag, buf }); head['Content-Encoding'] = 'gzip'; res.writeHead(200, head); res.end(buf);
+      });
+    });
   });
 });
 
@@ -197,12 +212,12 @@ function lobbyMsg() {
   return {
     t: 'lobby', phase, hostId, laps, trackId, raceNo,
     bots: botsWanted, level: botLevel,
-    players: joined().map(p => ({ id: p.id, bot: !!p.bot, name: p.name, color: p.color, vehicle: p.vehicle, pilot: p.pilot, racing: p.racing, points: p.points, wins: p.wins }))
+    players: joined().map(p => ({ id: p.id, bot: !!p.bot, gone: !!p.gone, name: p.name, color: p.color, vehicle: p.vehicle, pilot: p.pilot, racing: p.racing, points: p.points, wins: p.wins }))
   };
 }
 function pickHost() {
-  if (hostId && players.has(hostId) && players.get(hostId).joined) return;
-  const first = humans()[0];
+  if (hostId && players.has(hostId) && players.get(hostId).joined && !players.get(hostId).gone) return;
+  const first = humans().find(p => !p.gone) || humans()[0];   // un hôte coupé du réseau ne bloque pas le salon
   hostId = first ? first.id : null;
 }
 
@@ -227,17 +242,22 @@ wss.on('connection', ws => {
   let p = { id: nextId++, ws, token: Math.random().toString(36).slice(2) + Date.now().toString(36), name: 'Pilote', color: COLORS[0], vehicle: 0, pilot: 0, joined: false, racing: false, fin: false, s: null, points: 0, wins: 0, item: null };
   players.set(p.id, p);
   send(ws, { t: 'welcome', id: p.id, token: p.token, colors: COLORS });
+  ws.alive = true; ws.on('pong', () => { ws.alive = true; });
 
   ws.on('message', raw => {
+    ws.alive = true;
     let m; try { m = JSON.parse(raw); } catch { return; }
     switch (m.t) {
       case 'resume': { // retour après une coupure : on reprend sa place (points, course en cours) au lieu d'en créer une nouvelle
         const old = players.get(m.id | 0);
         if (!old || old === p || !old.gone || old.token !== m.token || p.joined) return send(ws, { t: 'resumeFail' });
         clearTimeout(old.goneT); old.gone = false; old.ws = ws; players.delete(p.id); p = old;
-        send(ws, { t: 'resumed', id: p.id, phase });
+        // la course a pu finir (ou une autre commencer) pendant la coupure : dans ce cas il retourne au salon
+        const same = phase === 'race' && p.racing && (m.race | 0) === raceNo;
+        if (p.racing && !same) { p.racing = false; p.fin = false; p.s = null; p.item = null; broadcast({ t: 'left', id: p.id }); }
+        send(ws, { t: 'resumed', id: p.id, phase, same });
         console.log(`🔁 ${p.name} est revenu`);
-        broadcast(lobbyMsg());
+        pickHost(); broadcast(lobbyMsg());
         break;
       }
       case 'join': {
@@ -359,6 +379,7 @@ wss.on('connection', ws => {
         finish(p);
         break;
       }
+      case 'pg': break;   // réponse au battement de cœur
       case 'abort': {
         if (p.id === hostId && phase === 'race') endRace();
         break;
@@ -378,11 +399,21 @@ wss.on('connection', ws => {
     };
     me.ws = null;
     if (!me.joined) return drop();
-    // coupure réseau : on garde sa place 15 s (voiture à l'arrêt) pour lui laisser le temps de revenir
+    // coupure réseau : on garde sa place 45 s (voiture à l'arrêt) pour lui laisser le temps de revenir
     me.gone = true; if (me.s) { me.s[4] = 0; me.s[5] = 0; }
-    me.goneT = setTimeout(drop, 15000);
+    me.goneT = setTimeout(drop, 45000);
+    pickHost(); broadcast(lobbyMsg());
   });
 });
+
+// Battement de cœur : une connexion qui ne répond plus (Wi-Fi coupé, téléphone en veille) ne se ferme pas toujours
+// d'elle-même. Sans réponse pendant ~10 s, on la coupe : le joueur passe « en attente de retour ».
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.alive === false) { ws.terminate(); continue; }
+    ws.alive = false; try { ws.ping(); } catch {} send(ws, { t: 'pg' });
+  }
+}, 5000);
 
 function lanLabel(ws) { try { return ws._socket.remoteAddress.replace('::ffff:', ''); } catch { return '?'; } }
 
