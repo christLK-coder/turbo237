@@ -994,6 +994,7 @@ class Race {
     // moteur / frein (en l'air : ni moteur ni frein, on garde son élan)
     const air = !!me.air;
     if (air) { /* vol */ }
+    else if (!this.started) vf = 0;                      // compte à rebours : la voiture reste immobile sur sa case (elle reculait)
     else if (inp.brake) vf += (vf > -60 ? -520 : 0) * dt;
     else if (vf < vmax) vf += BASE_ACCEL * st.accel * (me.turboT > 0 ? 2.2 : 1) * (1 - Math.max(0, vf) / vmax * 0.6) * dt;
     else vf += (vmax - vf) * 2.5 * dt;
