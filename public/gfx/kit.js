@@ -21,13 +21,16 @@ export function detectQuality() {
   const forced = new URLSearchParams(location.search).get('q') || localStorage.getItem('t237_quality');
   const touch = matchMedia('(pointer: coarse)').matches;
   const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4;
-  let tier = touch ? ((mem <= 3 || cores <= 4) ? 'low' : 'medium') : (cores <= 2 ? 'medium' : 'high');
+  // téléphone : décor léger par défaut (seuls les appareils puissants passent en moyen) mais image nette — la
+  // définition s'ajuste ensuite toute seule à la puissance de l'appareil (adaptQuality)
+  let tier = touch ? ((mem >= 6 && cores >= 8) ? 'medium' : 'low') : (cores <= 2 ? 'medium' : 'high');
   if (['low', 'medium', 'high'].includes(forced)) tier = forced;
   const Q = {
     low:    { tier, dpr: 1,    shadow: 0,    density: 0.55, wind: false, aa: false, aniso: 2, clouds: 6,  tufts: 0, scatter: 520, tex: 256, cell: 56 },
     medium: { tier, dpr: 1.5,  shadow: 1024, density: 0.8,  wind: true,  aa: false, aniso: 4, clouds: 10, tufts: 500, scatter: 1300, tex: 512, cell: 40 },
     high:   { tier, dpr: 2,    shadow: 2048, density: 1,    wind: true,  aa: true,  aniso: 8, clouds: 14, tufts: 1400, scatter: 2600, tex: 1024, cell: 30 }
   }[tier];
+  if (touch && tier === 'low') Q.dpr = 1.5;
   Q.dpr = Math.min(devicePixelRatio || 1, Q.dpr);
   return Q;
 }

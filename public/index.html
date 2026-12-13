@@ -88,6 +88,7 @@
   #touch .btn { position: absolute; pointer-events: auto; width: 84px; height: 84px; border-radius: 50%; background: rgba(255,255,255,.14); border: 2px solid rgba(255,255,255,.35); color: #fff; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.1; letter-spacing: 1px; }
   #touch .btn.on { background: rgba(255,183,3,.45); border-color: var(--accent); }
   #touch .btn .k { font-size: 30px; }
+  #tTarget.off { display: none !important; }
   #tL { left: 18px; bottom: 170px; } #tR { left: 118px; bottom: 170px; }
   #tDrift { right: 18px; bottom: 150px; width: 96px; height: 96px; background: rgba(29,140,248,.3); }
   #tBrake { right: 128px; bottom: 150px; }
@@ -106,6 +107,66 @@
   .place { font-weight: 900; font-size: 20px; color: var(--accent); width: 34px; }
   .keys { font-size: 13px; opacity: .75; line-height: 1.7; }
   kbd { background: rgba(255,255,255,.15); padding: 1px 6px; border-radius: 4px; font-family: inherit; font-weight: 700; }
+
+  /* ---------- Téléphone (écran tactile) : interface épurée ---------- */
+  html { overscroll-behavior: none; }
+  input[type=text] { user-select: text; -webkit-user-select: text; }
+  .screen { align-items: flex-start; } .panel { margin: auto; }
+  #touchHint { display: none; }
+  body.touch { --L: max(14px, env(safe-area-inset-left)); --R: max(14px, env(safe-area-inset-right)); --B: max(12px, env(safe-area-inset-bottom));
+    --s: clamp(62px, 26vh, 104px); --b: clamp(52px, 20vh, 84px); --d: calc(var(--b) * 1.15); --m: clamp(72px, 25vh, 104px); }
+  body.touch .screen { padding: 8px var(--R) 8px var(--L); }
+  body.touch .panel { padding: 12px 14px; border-radius: 14px; backdrop-filter: none; background: rgba(12, 18, 38, .96); }
+  body.touch h1 { font-size: 24px; } body.touch h1 small { font-size: 10px; letter-spacing: 3px; }
+  body.touch h2 { font-size: 13px; margin-bottom: 6px; }
+  body.touch .cols { gap: 12px; margin-top: 8px !important; }
+  body.touch #keys, body.touch #srv, body.touch #s-join .qrbox, body.touch #lobbyUrlRow { display: none !important; }
+  @media (orientation: landscape) and (min-width: 540px) { body.touch .cols { grid-template-columns: 1fr 1fr; } }
+  body.touch #touchHint { display: block; margin-top: 10px; }
+  body.touch input[type=text], body.touch select { font-size: 16px; min-height: 42px; }
+  body.touch button { min-height: 44px; } body.touch button.big { font-size: 19px; padding: 12px 20px; }
+  body.touch #preview { height: clamp(96px, 34vh, 170px); }
+  body.touch .vname { font-size: 18px; margin-top: 2px; } body.touch .vdesc, body.touch .prow .pdesc { font-size: 12px; min-height: 0; }
+  body.touch .stat { margin: 2px 0; font-size: 12px; }
+  body.touch #s-lobby .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  body.touch #s-lobby .row label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; opacity: .9; }
+  body.touch #s-lobby .row label:has(input[type=checkbox]) { flex-direction: row; align-items: center; gap: 8px; grid-column: 1 / -1; font-size: 14px; }
+  body.touch #s-lobby .row select, body.touch #s-lobby .row input[type=range] { width: 100% !important; }
+  body.touch input[type=checkbox] { width: 22px; height: 22px; }
+  body.touch .qrbox canvas { width: 84px; height: 84px; } body.touch .url { font-size: 13px; }
+  body.touch #hostArea, body.touch #joinArea { position: sticky; bottom: 0; padding-top: 8px; background: linear-gradient(180deg, transparent, rgba(12, 18, 38, .98) 35%); }
+  body.touch .plist li { padding: 6px 8px; font-size: 14px; }
+  body.touch table { font-size: 13px; } body.touch td, body.touch th { padding: 5px 4px; }
+  body.touch #podium .step { width: 104px; } body.touch #podium { margin-bottom: 8px; }
+  @media (max-width: 620px) { #resTable th:nth-child(3), #resTable td:nth-child(3), #resTable th:nth-child(5), #resTable td:nth-child(5) { display: none; } }
+
+  /* course : les pouces en bas (direction à gauche, actions à droite), les infos en haut, le centre dégagé */
+  body.touch #c, body.touch #touch, body.touch #hud { touch-action: none; }
+  body.touch #hud .top { left: var(--L); right: var(--R); top: max(8px, env(safe-area-inset-top)); }
+  body.touch .hudbox { padding: 5px 10px; font-size: 15px; border-radius: 10px; background: rgba(0,0,0,.4); } body.touch .hudbox small { font-size: 9px; }
+  body.touch #pos { font-size: 24px; } body.touch #pos sup { font-size: 11px; }
+  body.touch #hudPilot, body.touch #muteBtn, body.touch #itemSlot, body.touch #speedo .hint { display: none; }
+  body.touch #mini { left: var(--L); top: 58px; bottom: auto; width: var(--m); height: var(--m); opacity: .85; }
+  body.touch #feed { top: 60px; left: calc(var(--L) + var(--m) + 8px); right: auto; text-align: left; font-size: 11px; max-height: 60px; overflow: hidden; }
+  body.touch #speedo { left: 50%; right: auto; transform: translateX(-50%); bottom: 6px; text-align: center; }
+  body.touch #speed { font-size: 24px; } body.touch #speed small { font-size: 10px; }
+  body.touch #gauge { justify-content: center; margin-top: 3px; } body.touch #gauge i { width: 52px; height: 8px; }
+  body.touch #center { font-size: 54px; top: 20%; }
+  body.touch #toast { font-size: 15px; top: 27%; left: 22%; right: 22%; }
+  body.touch #targetChip { top: 54px; font-size: 13px; }
+  body.touch #touch .btn { width: var(--b); height: var(--b); font-size: 10px; letter-spacing: .5px; background: rgba(8, 12, 26, .34); border: 2px solid rgba(255,255,255,.55); text-shadow: 0 1px 3px #000; }
+  body.touch #touch .btn.on { background: rgba(255,183,3,.5); border-color: var(--accent); transform: scale(.94); }
+  body.touch #touch .btn .k { font-size: calc(var(--s) * .4); }
+  body.touch #touch #tL, body.touch #touch #tR { width: var(--s); height: var(--s); bottom: var(--B); }
+  body.touch #touch #tL { left: var(--L); } body.touch #touch #tR { left: calc(var(--L) + var(--s) + 12px); }
+  body.touch #touch #tDrift { right: var(--R); bottom: var(--B); width: var(--d); height: var(--d); font-size: 12px; background: rgba(29,140,248,.34); }
+  body.touch #touch #tBrake { right: calc(var(--R) + var(--d) + 10px); bottom: var(--B); background: rgba(8, 12, 26, .34); }
+  body.touch #touch #tTurbo { right: var(--R); bottom: calc(var(--B) + var(--d) + 10px); background: rgba(255,123,0,.36); }
+  body.touch #touch #tRam { right: calc(var(--R) + var(--b) + 10px); bottom: calc(var(--B) + var(--d) + 10px); background: rgba(230,57,70,.34); }
+  body.touch #touch #tItem { right: var(--R); bottom: calc(var(--B) + var(--d) + var(--b) + 20px); flex-direction: column; background: rgba(8, 12, 26, .5); border: 3px solid var(--accent); transition: transform .15s; }
+  body.touch #touch #tItem.empty { opacity: .4; border-color: rgba(255,255,255,.4); } body.touch #touch #tItem.pop { transform: scale(1.2); }
+  body.touch #touch #tItem #itemIco { font-size: calc(var(--b) * .42); line-height: 1; } body.touch #touch #tItem #itemLbl { font-size: 8px; font-weight: 800; margin-top: 2px; }
+  body.touch #touch #tTarget { left: var(--L); bottom: calc(var(--B) + var(--s) + 10px); width: 76px; height: 38px; border-radius: 12px; font-size: 11px; background: rgba(255,59,59,.4); }
 </style>
 </head>
 <body>
@@ -114,7 +175,7 @@
 <!-- Écran d'accueil -->
 <div id="s-join" class="screen">
   <div class="panel">
-    <h1>TURBO 237 <small>COURSE ENTRE AMIS · RÉSEAU LOCAL</small></h1>
+    <h1>TURBO 237 <small>COURSE ENTRE AMIS</small></h1>
     <div class="cols" style="margin-top:14px">
       <div>
         <h2>Ton nom</h2>
@@ -125,6 +186,7 @@
           <b>Téléphone :</b> boutons à l'écran, tiens-le en paysage.<br>
           <span class="hint">L'accélération est automatique : tout passe par le pilotage, le drift et les chocs.</span>
         </div>
+        <div id="touchHint" class="hint">📱 Tiens ton téléphone à l'horizontale. L'accélération est automatique : tu diriges, tu driftes, tu lances tes objets.</div>
         <div style="margin-top:14px" id="srv" class="hint"></div>
         <div class="qrbox" style="display:none"><canvas id="qr"></canvas><div class="hint">📱 Scanne pour rejoindre depuis un téléphone<br><span id="qrUrl" class="url"></span></div></div>
       </div>
@@ -149,7 +211,7 @@
         </div>
       </div>
     </div>
-    <div style="margin-top:16px"><button class="big" id="joinBtn">REJOINDRE LA COURSE</button></div>
+    <div style="margin-top:16px" id="joinArea"><button class="big" id="joinBtn">REJOINDRE LA COURSE</button></div>
     <div id="joinErr" class="hint" style="color:#ff6b6b; margin-top:8px"></div>
   </div>
 </div>
@@ -162,7 +224,7 @@
       <div>
         <h2>Pilotes</h2>
         <ul class="plist" id="plist"></ul>
-        <div class="hint" style="margin-top:8px">Les amis se connectent à : <span id="lobbyUrl" class="url"></span></div>
+        <div class="hint" id="lobbyUrlRow" style="margin-top:8px">Les amis se connectent à : <span id="lobbyUrl" class="url"></span></div>
         <div class="qrbox" style="display:none"><canvas id="qr2"></canvas><div class="hint">📱 Scanne pour rejoindre<br><span id="qrUrl2" class="url"></span></div></div>
       </div>
       <div>

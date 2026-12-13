@@ -255,3 +255,10 @@ Licences de toute ressource ajoutée : voir `docs/ASSET_LICENSES.md` (CC0 ou mai
 - **Chargement à distance** : fichiers servis en gzip (three.js 1,3 Mo → ~0,3 Mo) et réponses 304 quand le navigateur a déjà la bonne version.
 - **Mesuré** (2 joueurs, relais ajoutant 40–250 ms de retard irrégulier + pointes de 350 ms) : variation moyenne de vitesse affichée 110 → 20 unités/s, à-coups 52 → 5 sur 12 s ; liaison propre inchangée. Coupure nette : reprise en moins d'1 s. Liaison figée 20 s : reprise ~5 s après le retour.
 - **Non vérifié** : partie réelle entre deux box internet et sur téléphone en 4G.
+## Version téléphone épurée et fluide (2026-12-13)
+
+- **Commandes tactiles refaites** : direction en bas à gauche, actions en arc en bas à droite (DRIFT, FREIN, TURBO, BÉLIER), tailles proportionnelles à l'écran et marges des encoches respectées. Avant : boutons par-dessus le HUD, bouton OBJET hors de l'écran sur un téléphone en paysage.
+- **HUD allégé sur téléphone** : le bouton OBJET affiche l'objet en stock, CIBLE n'apparaît qu'avec une mangue, mini-carte en haut à gauche, vitesse et jauges au centre en bas, portrait/son/aide masqués.
+- **Menus** : le haut des écrans n'est plus coupé (défilement), aide clavier et liste d'adresses masquées, réglages du salon en grille, boutons REJOINDRE / DÉPART toujours visibles, saisie du nom possible sur iPhone.
+- **Fluidité** : un pas de simulation par image affichée (fini les saccades à 90/120 Hz ou à ~50 images/s) ; décor léger par défaut sur téléphone mais image nette (définition 1,5 ajustée automatiquement, ombres coupées en dernier recours) ; écran maintenu allumé et verrouillé en paysage quand le navigateur le permet.
+- **Vérifié** : captures en 780×360 et 640×320 (paysage et portrait), un tour complet sur les 7 circuits avec la nouvelle boucle, aucune erreur. **Non vérifié** : vrai téléphone (toucher, images/seconde réelles, iPhone).

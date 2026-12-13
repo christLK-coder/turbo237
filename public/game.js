@@ -18,6 +18,19 @@ const angLerp = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.
 const fmt = ms => { const s = Math.floor(ms / 1000), d = Math.floor((ms % 1000) / 100); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${d}`; };
 const ordinal = n => n === 1 ? '1<sup>er</sup>' : `${n}<sup>e</sup>`;
 const isTouch = matchMedia('(pointer: coarse)').matches;
+if (isTouch) {   // téléphone : mise en page tactile, et le bouton OBJET affiche directement l'objet en stock
+  document.body.classList.add('touch');
+  $('tItem').replaceChildren($('itemIco'), $('itemLbl')); $('tItem').classList.add('empty'); $('tTarget').classList.add('off');
+}
+// l'écran ne doit ni se mettre en veille ni basculer en portrait pendant qu'on joue (quand le téléphone le permet)
+let wake = null;
+const keepAwake = () => { try { if (navigator.wakeLock && !wake) navigator.wakeLock.request('screen').then(w => { wake = w; w.addEventListener('release', () => { wake = null; }); }).catch(() => {}); } catch {} };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && isTouch && phase !== 'join') keepAwake(); });
+const goLandscape = () => {
+  const lock = () => { try { const p = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (p) p.catch(() => {}); } catch {} };
+  const el = document.documentElement;
+  if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().then(lock).catch(() => {}); else lock();
+};
 
 // retire les couleurs du drapeau (vert/rouge) des modèles Blender → identité noir + jaune TURBO 237
 const NO_FLAG = { G237_Green: 0x131315, G237_Red: 0x131315, GS_CM_Green: 0x131315, GS_CM_Red: 0x131315 };
@@ -196,7 +209,7 @@ $('joinBtn').onclick = () => {
   if (!audio) audio = makeAudio();
   if (audio && !audio.music.song) audio.music.play('menu');
   $('joinBtn').disabled = true;
-  if (isTouch && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  if (isTouch) { goLandscape(); keepAwake(); }
   send({ t: 'join', name, vehicle: myVehicle, pilot: myPilot });
 };
 $('name').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
@@ -386,6 +399,7 @@ function startRace(m) {
   $('hud').classList.remove('hidden');
   if (isTouch) $('touch').classList.remove('hidden');
   phase = 'race'; curRace = m.raceNo | 0;
+  if (isTouch) keepAwake();
   if (audio) { audio.resume(); audio.music.play('race'); }
   race = new Race(m);
 }
@@ -800,8 +814,11 @@ class Race {
     const info = this.item ? ITEM_INFO[this.item] : null;
     $('itemIco').textContent = info ? info[0] : '—';
     $('itemLbl').textContent = info ? info[1] : 'OBJET';
-    s.classList.toggle('empty', !this.item);
-    if (info) { s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); }
+    for (const el of [s, $('tItem')]) {
+      el.classList.toggle('empty', !this.item);
+      if (info) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); setTimeout(() => el.classList.remove('pop'), 220); }
+    }
+    $('tTarget').classList.toggle('off', this.item !== 'mangue');   // le bouton CIBLE n'apparaît que quand il sert
   }
   onItem(m) { this.item = m.it; this.itemSup = !!m.sup; this.updateItemHUD(); if (audio) audio.pick(); }
   // bouclier : absorbe un seul coup (mangue, bananes, délestage, bélier)
@@ -1228,9 +1245,10 @@ class Race {
     if (!this.running) return;
     requestAnimationFrame(this.loop);
     let frame = Math.min(0.1, (now - this.last) / 1000); this.last = now;
-    this.acc += frame;
-    const dt = 1 / 60;
-    while (this.acc >= dt) { this.acc -= dt; this.tick(dt, now); }
+    // Un pas de simulation par image affichée (découpé en pas de ~1/60 s si l'appareil est lent). Avec un pas fixe à
+    // 60 Hz, un écran à 90/120 Hz ou un téléphone à ~50 images/s affichait des images sans mouvement puis des
+    // images doubles : saccades visibles alors même que le rendu suivait.
+    if (frame > 0.0005) { const n = Math.max(1, Math.ceil(frame * 60 - 0.25)), dt = frame / n; for (let i = 0; i < n; i++) this.tick(dt, now); }
     this.render(frame, now);
   }
   tick(dt, now) {
@@ -1363,11 +1381,17 @@ class Race {
     this.fpsAcc = (this.fpsAcc || 0) + frame; this.fpsN = (this.fpsN || 0) + 1;
     if (this.fpsAcc < 2) return;
     const avg = this.fpsAcc / this.fpsN; this.fpsAcc = 0; this.fpsN = 0;
-    const cur = this.renderer.getPixelRatio();
-    let next = cur;
-    if (avg > 1 / 40 && cur > 0.6) next = Math.max(0.6, cur - 0.15);
-    else if (avg < 1 / 57 && cur < Q.dpr) next = Math.min(Q.dpr, cur + 0.1);
-    if (next !== cur) { this.renderer.setPixelRatio(next); this.renderer.setSize(innerWidth, innerHeight, false); }
+    if ((this.aqN = (this.aqN || 0) + 1) < 3) return;                 // les premières secondes (chargement) ne comptent pas
+    const cur = this.renderer.getPixelRatio(), MIN = 0.7, set = v => { this.renderer.setPixelRatio(v); this.renderer.setSize(innerWidth, innerHeight, false); };
+    if (this.aqTry) {   // on vient de baisser la définition : si ça n'a rien apporté (appareil bridé à 30 images/s, ou limité
+      const t = this.aqTry; this.aqTry = null;   // par le processeur), on la rétablit et on n'y touche plus
+      if (avg > t.avg * 0.92) { set(t.cur); this.aqLock = true; return; }
+    }
+    if (avg > 1 / 45 && cur > MIN && !this.aqLock) {                  // sous 45 images/s : on vise ~52 d'un seul coup
+      this.aqTry = { avg, cur }; set(Math.max(MIN, cur * clamp(Math.sqrt(1 / 52 / avg), 0.6, 0.93)));
+    } else if (avg > 1 / 38 && this.sun && this.sun.castShadow && (cur <= MIN + 0.01 || this.aqLock)) {
+      this.sun.castShadow = false;                                    // toujours lent : on coupe les ombres portées
+    } else if (avg < 1 / 57 && cur < Q.dpr && !this.aqLock) set(Math.min(Q.dpr, cur + 0.1));
   }
 
   resize() {
