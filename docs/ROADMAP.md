@@ -225,6 +225,17 @@ Modèles procéduraux ajoutés dans `public/gfx/props.js`, déclarés par circui
 - Terrain : plaques de terre nue, roche sur les pentes raides, mares (`THEMES[n].ponds` : Mvog-Ada 1, Fébé 2, Mbalmayo 4, Mvan 2) avec cuvette et eau.
 - Drapeaux qui ondulent, ola dans les tribunes (mesuré : 3–5 % de pixels changent en 0,35 s, 0,1 % sur zone témoin — `scripts/test-animations.js`).
 
+### Corrections de fond et foule vivante (2026-12-13)
+Suite à une capture de jeu (Kribi : route recouverte, pirogue dans la barrière, foule en cubes).
+- **Terrain replié** : sur les circuits étendus, la grille du terrain se repliait sur elle-même et une nappe de sol recouvrait la route (roues enfoncées, bitume invisible). Les axes de la grille sont désormais triés et les anneaux lointains ne sont ajoutés qu'au-delà de la grille fine.
+- **Bas-côtés percés** : le sol suit maintenant la hauteur de piste interpolée (plus de marches dans les pentes) et passe 1,5 sous la route sur toute l'emprise des bandes de latérite : plus d'herbe qui perce.
+- **Placement du décor par empreinte réelle** (`place` dans environment.js) : chaque objet réserve un rectangle orienté calculé sur sa géométrie (cercle pour les arbres). Aucun objet solide en deçà de `LIMIT` (face arrière des barrières) : s'il dépasse, il est reculé une fois, sinon abandonné. Plus de chevauchement entre voisins.
+- **Tribunes et portique** : emplacements partagés (`STAND_SPOTS`, `STAND_OFF`, `GATE_SCALE`) et réservés avant le décor ; les piliers du portique sont maintenant derrière les barrières (ils étaient dans la zone roulable, sans collision).
+- **Épingles** : les marquages qui se repliaient à l'intérieur sont supprimés à cet endroit.
+- **Foule** : les cubes des tribunes sont remplacés par ~200 spectateurs par tribune (corps, tête, bras) animés par la carte graphique : sauts, bras qui s'agitent, ola. Groupes de supporters (`fan`) derrière les barrières ; passants et vendeuses se balancent.
+- **Caisses d'objets** : caisses « ? » noir et jaune avec halo au sol. **Kribi** : houle et écume animées. **Départ** : confettis (sauf qualité basse).
+- Outil : `scripts/audit-decor.js` vérifie sur les 7 circuits que rien ne recouvre la route et qu'aucun objet ne touche les barrières.
+
 ## 3. Barre de qualité « Beach Buggy » (références à viser)
 
 - **Lisibilité** avant tout : on comprend la route, les adversaires, les objets en un coup d'œil.

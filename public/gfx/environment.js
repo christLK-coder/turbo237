@@ -129,6 +129,11 @@ function atlas(aniso) {
   return ATLAS;
 }
 
+// tribunes et portique : modèles posés par game.js, emplacements partagés ici pour que le décor les évite
+export const STAND_OFF = BARRIER + 8;                                   // bord avant des tribunes, au-delà de la barrière
+export const STAND_SPOTS = N => [[N - 9, 1], [9, -1]];                   // [indice de piste, côté]
+export const GATE_SCALE = half => (half + BARRIER + 6) / 92;            // piliers juste derrière les barrières
+
 export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   const TH = THEMES[trackId] || THEMES.def, N = T.N, half = T.w / 2, B = T.bounds;
   const cx = (B.minX + B.maxX) / 2, cz = (B.minY + B.maxY) / 2, ext = Math.max(B.maxX - B.minX, B.maxY - B.minY);
@@ -209,7 +214,10 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   const ponds = [];                                        // mares : [x, z, rayon, hauteur du bord]
   const groundAt = (x, z, nr) => {
     const d = nr.d, u = urban[nr.i];
-    const base = Hh[nr.i] * clamp(1 - (d - (half + 160)) / 520, 0, 1);
+    // hauteur de la piste interpolée le long du segment (sans cela le sol fait des marches dans les pentes et perce les bas-côtés)
+    const tp = T.pts[nr.i], td = T.dir[nr.i], ft = clamp(((x - tp[0]) * td[0] + (z - tp[1]) * td[1]) / (T.L / N), -1, 1), i2 = (nr.i + (ft < 0 ? N - 1 : 1)) % N;
+    // le sol passe 1,5 sous le niveau de la route sur toute l'emprise des bas-côtés : les bandes posées dessus ne sont jamais percées
+    const base = (Hh[nr.i] + (Hh[i2] - Hh[nr.i]) * Math.abs(ft)) * clamp(1 - (d - (half + 160)) / 520, 0, 1) - 1.5 * clamp(1 - (d - (half + lerp(110, 240, u))) / 80, 0, 1);
     const rise = sstep(clamp((d - (half + lerp(BARRIER + 12, BARRIER + 190, u))) / 240, 0, 1)) * (1 - sstep(clamp((d - 860) / 230, 0, 1)));
     const n = noise2(x / 480 + 3.1, z / 480 + 7.7) * 0.62 + noise2(x / 190 + 11, z / 190 + 2) * 0.38;
     let h = base + rise * Math.max(0, n * 1.7 - 0.38) * lerp(125, 70, u) * RELIEF;
@@ -246,15 +254,19 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     ponds.push(...found);
   }
 
+  let seaAnim = null;
   // ---------- Terrain ----------
   // grille à pas variable : fine autour du circuit (suit le relief sans déborder sur la route), large au loin
   {
     const M = 1120, far = ext / 2 + 4500, cell = Q.cell || 40;
     const axis = (lo, hi, c) => {
-      const a = []; for (const d of [far, 2600, 1500]) a.push(c - d); a.push(lo - M - 240);
+      // anneaux larges au loin, seulement AU-DELÀ de la grille fine (sinon le maillage se replie et recouvre la route)
+      const a = [], L0 = lo - M - 240, L1 = hi + M + 240;
+      for (const d of [far, 2600, 1500]) { if (c - d < L0 - 200) a.push(c - d); if (c + d > L1 + 200) a.push(c + d); }
+      a.push(L0, L1);
       const n = Math.ceil((hi - lo + 2 * M) / cell); for (let i = 0; i <= n; i++) a.push(lo - M + (hi - lo + 2 * M) * i / n);
-      a.push(hi + M + 240); for (const d of [1500, 2600, far]) a.push(c + d);
-      return a;
+      a.sort((p, q) => p - q);
+      return a.filter((v, i) => !i || v - a[i - 1] > 1e-3);
     };
     const xs = axis(B.minX, B.maxX, cx), zs = axis(B.minY, B.maxY, cz), nx = xs.length, nz = zs.length;
     const pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), idx = [];
@@ -298,27 +310,41 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
         m.rotation.set(-Math.PI / 2, 0, -ang); const mid = d0 + w / 2;
         const o = seaS(0, 0); m.position.set(sx * (mid - o), y, sz * (mid - o)); m.renderOrder = 0.5; scene.add(m); return m;
       };
-      mk(far * 1.2, 30, TH.sea.col, 0.86, -3.2);
-      mk(26, 46, 0xffffff, 0.5, -3.1);
+      const water = mk(far * 1.2, 30, TH.sea.col, 0.86, -3.2), foam = mk(26, 46, 0xffffff, 0.5, -3.1), foam2 = mk(12, 120, 0xffffff, 0.28, -3.05);
+      water.material.onBeforeCompile = sh => {             // houle stylisée : bandes claires qui avancent vers la plage, reflets
+        sh.uniforms.uTime = uTime;
+        sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        sh.fragmentShader = 'uniform float uTime;\nvarying vec3 vWp;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+          float sd = dot(vWp.xz, vec2(${sx.toFixed(3)}, ${sz.toFixed(3)})), sp = dot(vWp.xz, vec2(${(-sz).toFixed(3)}, ${sx.toFixed(3)}));
+          float wv = sin(sd * 0.045 + uTime * 0.9 + sin(sp * 0.011 + uTime * 0.2) * 2.2);
+          float wv2 = sin(sd * 0.11 + sp * 0.03 + uTime * 1.3);
+          diffuseColor.rgb += vec3(0.16, 0.2, 0.18) * smoothstep(0.82, 1.0, wv) + vec3(0.05, 0.07, 0.07) * wv2;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.72, 0.95), smoothstep(200.0, 1400.0, sd - ${(-seaS(0, 0)).toFixed(1)}));`);
+      };
+      const f0 = foam.position.clone(), f2 = foam2.position.clone();
+      seaAnim = t => { const a = Math.sin(t * 0.8) * 7, b = Math.sin(t * 0.8 + 1.7) * 9; foam.position.set(f0.x + sx * a, f0.y, f0.z + sz * a); foam2.position.set(f2.x + sx * b, f2.y, f2.z + sz * b); foam.material.opacity = 0.42 + Math.sin(t * 0.8 + 0.6) * 0.14; };
     }
   }
 
   // ruban continu à sommets partagés : fn(i, c) -> [latéral, r, g, b, alpha]
   // Côté intérieur d'un virage serré, un bord trop éloigné dépasse le centre du virage : les bandes se replient
   // et se chevauchent (« textures qui débordent »). inMax[i] = écart maximal autorisé côté intérieur (signé).
-  const inMax = new Float32Array(N);
+  const inMax = new Float32Array(N), inFull = new Float32Array(N);   // inFull : jusqu'au centre du virage (le bitume comble l'intérieur d'une épingle)
   for (let i = 0; i < N; i++) {
     let k = 0;
     for (let j = -7; j <= 7; j++) { const a = T.dir[wrap(i + j - 2)], b = T.dir[wrap(i + j + 2)], cr = a[0] * b[1] - a[1] * b[0]; if (Math.abs(cr) > Math.abs(k)) k = cr; }
     const kk = Math.asin(clamp(k, -1, 1)) / (4 * T.L / N);              // courbure signée (rad / unité), la plus forte autour de i
     const R = 1 / Math.max(Math.abs(kk), 1e-5);                          // en épingle : on garde un anneau étroit, le terrain comble le centre
     inMax[i] = Math.abs(kk) < 1e-5 ? 0 : Math.sign(kk) * Math.min(0.82 * R, Math.max(0.55 * R, half + 16));
+    inFull[i] = Math.abs(kk) < 1e-5 ? 0 : Math.sign(kk) * 0.985 * R;
   }
   const inClamp = (i, lat) => { const m = inMax[i]; return m && lat * m > 0 && Math.abs(lat) > Math.abs(m) ? m : lat; };
-  function ribbon(C, fn, mat, tile, y) {
+  const fullClamp = (i, lat) => { const m = inFull[i]; return m && lat * m > 0 && Math.abs(lat) > Math.abs(m) ? m : lat; };
+  const tight = (i, s) => inFull[i] && Math.sign(inFull[i]) === s && Math.abs(inFull[i]) < half + 11;      // intérieur d'épingle : pas de marquage (il se replierait)
+  function ribbon(C, fn, mat, tile, y, cl = inClamp) {
     const pos = [], col = [], uv = [], idx = [], vr = Math.max(1, Math.round(T.L / tile));
     for (let r = 0; r <= N; r++) for (let c = 0; c < C; c++) {
-      const o = fn(r % N, c), q = P(r, inClamp(r % N, o[0]), y);
+      const o = fn(r % N, c), q = P(r, cl(r % N, o[0]), y);
       pos.push(q[0], q[1], q[2]); col.push(o[1], o[2], o[3], o[4] ?? 1); uv.push(o[0] / tile, r / N * vr);
     }
     for (let r = 0; r < N; r++) for (let c = 0; c < C - 1; c++) { const a = r * C + c, b = a + C; idx.push(a, a + 1, b, b, a + 1, b + 1); }
@@ -367,7 +393,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
       const gi = N - i; if (gi < 44) v -= 0.16 * Math.exp(-((Math.abs(u) - 0.44) ** 2) / 0.02) * (1 - gi / 44 * 0.5);   // traces de départ
       const dust = clamp((Math.abs(u) - 0.82) / 0.18, 0, 1) * 0.22;
       return [u * half, v + dust * 0.9, v + dust * 0.55, v * 1.03 + dust * 0.25];
-    }, mat, 84, 0.1).renderOrder = 2;
+    }, mat, 84, 0.1, fullClamp).renderOrder = 2;
   }
 
   // marquages, vibreurs, ligne de départ, grille : un seul maillage
@@ -376,6 +402,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     const seg = (f0, f1, l0, l1, col, y0 = Y, y1 = Y) => k.quad(P(f0, l0, y0), P(f0, l1, y1), P(f1, l1, y1), P(f1, l0, y0), col);
     for (let i = 0; i < N; i++) {
       for (const s of [-1, 1]) {
+        if (tight(i, s) || tight(wrap(i + 1), s)) continue;
         const a = s > 0 ? half - 8.5 : -(half - 6), b = a + 2.5;
         seg(i, i + 1, a, b, WHITE);                                                               // lignes de rive
         if (corner[i] > 0.3) {                                                                   // vibreurs profilés dans les virages
@@ -512,7 +539,8 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     hill: [55, 56, 57].map(s => () => PR.hill(s)), cloud: [58, 59, 60].map(s => () => PR.cloud(s)),
     pirogue: [61, 62, 63].map(s => () => PR.pirogue(s)), fishHut: [64, 65].map(s => () => PR.fishHut(s)), logPile: [66, 67].map(s => () => PR.logPile(s)), hut: [68, 69, 70].map(s => () => PR.hut(s)),
     neon: [71, 72, 73].map(s => () => PR.neon(s)), mast: [PR.mast], boulder: [74, 75, 76].map(s => () => PR.boulder(s)), floodlight: [PR.floodlight],
-    container: [77, 78, 79].map(s => () => PR.container(s)), direction: [PR.direction]
+    container: [77, 78, 79].map(s => () => PR.container(s)), direction: [PR.direction],
+    fan: [0x8d5a3b, 0x6f4328, 0xa9714b].map(c => () => PR.fan(c))
   };
   // décor modélisé dans Blender : remplace le procédural dès que le GLB est chargé (sinon repli procédural)
   const GLB = { boutique: ['boutique'], house: ['maison'], stall: ['etal'], moto: ['benskin'], palm: ['palmier'], imm3: ['immeuble'], imm4: ['immeuble_chantier', 'immeuble'],
@@ -522,7 +550,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   for (const key in GLB) { const ok = GLB[key].filter(n => decorModel(n)); if (ok.length) CAT[key] = ok.map(n => () => decorModel(n)); }
   CAT.callbox = decorModel('callbox') ? [() => decorModel('callbox')] : CAT.parasol;
   const VEG = new Set(['palm', 'coco', 'banana', 'mango', 'flamboyant', 'fromager', 'bush', 'tuft']);
-  const NOSHADOW = new Set(['tuft', 'hill', 'cloud', 'person', 'vendor', 'signBoard', 'chevron', 'flag']);
+  const NOSHADOW = new Set(['tuft', 'hill', 'cloud', 'person', 'vendor', 'signBoard', 'chevron', 'flag', 'fan']);
   const built = new Map(), lists = new Map();
   const getModel = (key, v) => { const id = key + '#' + v; if (!built.has(id)) built.set(id, CAT[key][v]()); return built.get(id); };
   const decals = new Decals(), M4 = new THREE.Matrix4();
@@ -531,12 +559,54 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   // occupation du sol
   const GRID = 170, occ = new Map();
   const cellKey = (x, z) => Math.floor(x / GRID) + ':' + Math.floor(z / GRID);
-  function free(x, z, r, minTrack) {
-    if (T.nearest(x, z).d < minTrack) return false;
-    const gx = Math.floor(x / GRID), gz = Math.floor(z / GRID);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = occ.get((gx + a) + ':' + (gz + b)); if (l) for (const o of l) if ((o[0] - x) ** 2 + (o[1] - z) ** 2 < (o[2] + r) ** 2) return false; }
+  // Chaque objet posé réserve son EMPREINTE réelle : un cercle pour la végétation, un rectangle orienté (calculé sur
+  // la géométrie du modèle) pour tout le reste. Rien ne peut donc traverser une barrière ni s'encastrer dans un voisin.
+  const LIMIT = half + BARRIER + 4.5;                       // aucun objet solide en deçà (face arrière des barrières)
+  const fpCache = new Map();
+  const footprint = (id, mdl) => {                          // [x0, x1, z0, z1] : emprise complète, puis emprise basse (y < 16)
+    if (!fpCache.has(id)) {
+      const A = [1e9, -1e9, 1e9, -1e9], Lo = [1e9, -1e9, 1e9, -1e9];
+      for (const g of [mdl.fixed, mdl.tint]) if (g) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); for (const F of y < 16 ? [A, Lo] : [A]) { if (x < F[0]) F[0] = x; if (x > F[1]) F[1] = x; if (z < F[2]) F[2] = z; if (z > F[3]) F[3] = z; } } }
+      fpCache.set(id, [A, Lo[0] > Lo[1] ? A : Lo]);
+    }
+    return fpCache.get(id);
+  };
+  const obb = (F, x, z, ry, SX, SZ, k = 1) => {
+    const c = Math.cos(ry), sn = Math.sin(ry), lx = (F[0] + F[1]) / 2 * SX, lz = (F[2] + F[3]) / 2 * SZ, hx = Math.max(0.5, (F[1] - F[0]) / 2 * SX * k), hz = Math.max(0.5, (F[3] - F[2]) / 2 * SZ * k);
+    return { x: x + lx * c + lz * sn, z: z - lx * sn + lz * c, hx, hz, c, s: sn, r: Math.hypot(hx, hz) };
+  };
+  const overlap = (a, b) => {
+    const dx = b.x - a.x, dz = b.z - a.z; if (dx * dx + dz * dz >= (a.r + b.r) ** 2) return false;
+    if (a.hx === undefined && b.hx === undefined) return true;
+    if (a.hx === undefined || b.hx === undefined) {         // cercle contre rectangle
+      const B = a.hx === undefined ? b : a, C = a.hx === undefined ? a : b, ex = C.x - B.x, ez = C.z - B.z;
+      const u = ex * B.c - ez * B.s, v = ex * B.s + ez * B.c, qx = u - clamp(u, -B.hx, B.hx), qz = v - clamp(v, -B.hz, B.hz);
+      return qx * qx + qz * qz < C.r * C.r;
+    }
+    for (const [p, q] of [[a, b], [b, a]]) for (const [ax, az] of [[p.c, -p.s], [p.s, p.c]]) {   // axes séparateurs
+      const d = Math.abs((q.x - p.x) * ax + (q.z - p.z) * az), ext = (ax === p.c && az === -p.s ? p.hx : p.hz);
+      const proj = Math.abs(q.hx * (q.c * ax - q.s * az)) + Math.abs(q.hz * (q.s * ax + q.c * az));
+      if (d > ext + proj) return false;
+    }
     return true;
-  }
+  };
+  const occHit = e => {
+    const gx = Math.floor(e.x / GRID), gz = Math.floor(e.z / GRID);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = occ.get((gx + a) + ':' + (gz + b)); if (l) for (const o of l) if (overlap(e, o)) return true; }
+    return false;
+  };
+  const occAdd = e => { const ck = cellKey(e.x, e.z); if (!occ.has(ck)) occ.set(ck, []); occ.get(ck).push(e); };
+  const free = (x, z, r, minTrack) => T.nearest(x, z).d >= minTrack && !occHit({ x, z, r });
+  // distance minimale à la piste du pourtour d'un rectangle
+  const edgeDist = e => {
+    let m = 1e9; const nx = Math.max(1, Math.ceil(e.hx / 7)), nz = Math.max(1, Math.ceil(e.hz / 7));
+    const at = (u, v) => { const d = T.nearest(e.x + u * e.c + v * e.s, e.z - u * e.s + v * e.c).d; if (d < m) m = d; };
+    for (let i = -nx; i <= nx; i++) { at(e.hx * i / nx, -e.hz); at(e.hx * i / nx, e.hz); }
+    for (let j = -nz + 1; j < nz; j++) { at(-e.hx, e.hz * j / nz); at(e.hx, e.hz * j / nz); }
+    return m;
+  };
+  // zone réservée (tribunes, piliers du portique) : repère local d'un objet posé en (x, z) avec la rotation Three ry
+  const reserve = (x, z, ry, x0, x1, z0, z1) => occAdd(obb([x0, x1, z0, z1], x, z, ry, 1, 1));
   // pose un modèle ; ang = direction (repère du jeu) vers laquelle regarde sa façade
   const lamps = [], glows = [], smokes = [], anims = [];
   function place(key, x, z, ang, o = {}) {
@@ -545,7 +615,22 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     if (T.cut && key !== 'hill') { const ct = T.cutAt(x, z, 999); if (ct && Math.abs(ct.l) < T.cut.w + 30) return null; }   // ni dans le raccourci
     if (seaS && seaS(x, z) > (key === 'hill' ? -400 : -14)) return null;
     const v = o.v ?? Math.floor(R() * (Q.tier === 'low' ? Math.min(2, CAT[key].length) : CAT[key].length)), mdl = getModel(key, v), s = o.s || 1, r = (o.r ?? mdl.rad ?? 6) * s;
-    if (!o.force && !free(x, z, r, o.minTrack ?? half + BARRIER + 4 + Math.min(r, 20))) return null;
+    const id = key + '#' + v, round = (VEG.has(key) && key !== 'bush') || key === 'tuft' || key === 'hill' || o.r != null;
+    let ent = { x, z, r };
+    if (round) { if (!o.force && !free(x, z, r, o.minTrack ?? half + BARRIER + 4 + Math.min(r, 20))) return null; }
+    else if (!o.force) {
+      const [F, Lo] = footprint(id, mdl), SX = s * (o.sx || 1), SZ = s * (o.sz || 1);
+      for (let pass = 0; ; pass++) {                           // trop près de la piste : on recule l'objet une fois, sinon on renonce
+        const nr = T.nearest(x, z); if (nr.d < (o.minTrack ?? 0)) return null;
+        const dm = edgeDist(obb(Lo, x, z, -ang, SX, SZ));
+        if (dm >= LIMIT) break;
+        if (pass || LIMIT - dm > 34) return null;
+        const tp = T.pts[nr.i], k = (LIMIT - dm + 1.5) / Math.max(nr.d, 1); x += (x - tp[0]) * k; z += (z - tp[1]) * k;
+      }
+      ent = obb(F, x, z, -ang, SX, SZ, 0.94);
+      if (occHit(ent)) return null;
+      if (seaS && seaS(x, z) > -14) return null;
+    }
     let gy = groundH(x, z);
     if (r > 12 && !VEG.has(key) && !o.ghost) { const q = r * 0.55; gy = Math.min(gy, groundH(x + q, z + q), groundH(x - q, z + q), groundH(x + q, z - q), groundH(x - q, z - q)); }
     const it = { x, z, y: gy, ry: -ang, s, sx: o.sx, sy: o.sy, sz: o.sz, color: o.color, shade: o.shade };
@@ -553,8 +638,8 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
     if (key === 'neon') glows.push([x, gy + (mdl.glow || 40), z, o.color || 0xffffff, 70]);
     if (key === 'floodlight') glows.push([x + Math.cos(ang) * 4, gy + 88, z + Math.sin(ang) * 4, 0xfff3c4, 130]);
     if (key === 'stall' && smokes.length < 10 && R() < 0.35) smokes.push([x, gy + 13, z]);
-    const id = key + '#' + v; if (!lists.has(id)) lists.set(id, []); lists.get(id).push(it);
-    if (!o.ghost) { const ck = cellKey(x, z); if (!occ.has(ck)) occ.set(ck, []); occ.get(ck).push([x, z, r]); }
+    if (!lists.has(id)) lists.set(id, []); lists.get(id).push(it);
+    if (!o.ghost) occAdd(ent);
     if (mdl.signs) {
       instMatrix(it, M4);
       mdl.signs.forEach((sg, n) => {
@@ -569,6 +654,13 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   const along = (i, back) => { const d = T.dir[wrap(i)]; return Math.atan2(d[1], d[0]) + (back ? Math.PI : 0); };
   const wallCol = () => pick(PR.PAL.wall), cloth = () => pick(PR.PAL.cloth);
   atlas(aniso);
+
+  for (const [i, sd] of STAND_SPOTS(N)) {
+    const p = T.pts[i], d = T.dir[i], Ls = half + STAND_OFF;
+    reserve(p[0] - d[1] * sd * Ls, p[1] + d[0] * sd * Ls, Math.atan2(sd * d[1], -sd * d[0]), -70, 70, -48, 6);
+  }
+  { const p = T.pts[0], d = T.dir[0], gs = GATE_SCALE(half), ry = Math.atan2(d[0], d[1]) + Math.PI;
+    for (const sd of [-1, 1]) reserve(p[0], p[1], ry, sd * 96 * gs - 12 * gs, sd * 96 * gs + 12 * gs, -14 * gs, 14 * gs); }
 
   // --- barrières : matérialisent la limite physique existante ---
   {
@@ -657,7 +749,10 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   };
   let flagN = 0;
   const vegShade = () => { const c = new THREE.Color().setHSL(0.22 + R() * 0.12, 0.25, 0.8 + R() * 0.2); return c.getHex(); };
+  const SHIRT = [0xffb703, 0xf4f2ec, 0x1d8cf8, 0xe63946, 0x2ec4b6, 0xf15bb5, 0xfb8500, 0x8ac926, 0x9b5de5, 0x1b1b1e, 0xffd23f, 0x3a86ff];
   for (const s of [-1, 1]) {
+    // supporters massés derrière les barrières, par groupes (départ, quartiers animés, extérieur des virages)
+    row(s, half + BARRIER + 9.5, (i, z) => (z === 'stade' || ((URBAN[z] || z === 'plage') && noise2(i * 0.06 + 31, s * 3.7 + trackId) > (z === 'marche' || z === 'carrefour' ? 0.52 : 0.6))) ? { key: 'fan', gap: 8.5 + R() * 5, color: pick(SHIRT), jit: 0.7, s: 2.45 + R() * 0.3 } : null);
     row(s, half + BARRIER + 10, (i, z) => URBAN[z] && z !== 'stade' ? { key: R() < 0.7 ? 'lamp' : 'pole', gap: 150 + R() * 30 } : null);        // éclairage public
     row(s, rowOff.build, (i, z) => spec(pick(BUILD[z]), z));                                                                              // façades
     row(s, rowOff.front, (i, z) => R() < D || z === 'residentiel' || z === 'stade' ? spec(pick(FRONT[z]), z) : null);                        // vie de rue
@@ -733,6 +828,21 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
       g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true;
     });
   }
+  if (seaAnim) anims.push(seaAnim);
+  if (Q.tier !== 'low') {                                                                        // confettis au-dessus de la ligne de départ
+    const n = 150, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), P0 = T.pts[0], D0 = T.dir[0], h0 = Hh[0], cs = [], c = new THREE.Color();
+    const PAL = [0xffb703, 0xffffff, 0xffd23f, 0x1d8cf8, 0xf15bb5, 0x2ec4b6, 0xfb8500];
+    for (let k = 0; k < n; k++) { cs.push([(R() - 0.5) * 2 * (half + 70), (R() - 0.5) * 260, R() * 95, 13 + R() * 12, R() * TAU]); c.set(PAL[k % PAL.length]).toArray(col, k * 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const m = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.6, vertexColors: true, transparent: true, opacity: 0.95 })); m.frustumCulled = false; scene.add(m);
+    anims.push(t => {
+      for (let k = 0; k < n; k++) {
+        const q = cs[k], y = 95 - ((q[2] + t * q[3]) % 95), l = q[0] + Math.sin(t * 1.3 + q[4]) * 6, a = q[1] + Math.cos(t * 0.9 + q[4]) * 5;
+        pos[k * 3] = P0[0] + D0[0] * a - D0[1] * l; pos[k * 3 + 1] = h0 + y; pos[k * 3 + 2] = P0[1] + D0[1] * a + D0[0] * l;
+      }
+      g.attributes.position.needsUpdate = true;
+    });
+  }
   if (glows.length) {                                                                            // halos colorés : néons, projecteurs
     const dot = canvasTex(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
     for (const size of [70, 130]) {
@@ -789,7 +899,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
   // --- création des maillages instanciés ---
   const CH = 950;
   // distance d'affichage par lot : les petits objets disparaissent tôt, les bâtiments plus tard, les grands repères jamais
-  const SMALL = new Set(['person', 'vendor', 'stall', 'parasol', 'cart', 'moto', 'callbox', 'tuft', 'bush', 'rock', 'flag', 'wall', 'banana', 'pole', 'lamp', 'tyres', 'car', 'taxi', 'minibus', 'pirogue', 'logPile', 'neon']);
+  const SMALL = new Set(['person', 'vendor', 'stall', 'parasol', 'cart', 'moto', 'callbox', 'tuft', 'bush', 'rock', 'flag', 'wall', 'banana', 'pole', 'lamp', 'tyres', 'car', 'taxi', 'minibus', 'pirogue', 'logPile', 'neon', 'fan']);
   const KEEP = new Set(['hill', 'imm3', 'imm4', 'billboard', 'station', 'mast', 'floodlight']);
   // Grain de matière sur les murs, la tôle, le béton, le bois : texture CC0 projetée selon 3 axes (pas besoin d'UV),
   // qui ne fait que moduler la couleur peinte. Désactivé en qualité basse.
@@ -834,6 +944,28 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
       transformed.y += sin(uTime * 4.3 - fz * 0.4 + fph) * fz * 0.035 - fz * fz * 0.006;`);
   };
   TINTMAT.flag = mFlag;
+  // personnages : les supporters sautent et agitent les bras, les passants se balancent doucement (tout sur le GPU)
+  const alive = (m, fan) => { m.onBeforeCompile = sh => {
+    sh.uniforms.uTime = uTime;
+    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        float cr = fract(sin(instanceMatrix[3].x * 12.9898 + instanceMatrix[3].z * 78.233) * 43758.5453);
+      #else
+        float cr = 0.0;
+      #endif
+      ${fan ? `float mood = smoothstep(0.3, 0.7, sin(uTime * 0.37 + cr * 6.283) * 0.5 + 0.5);
+      float hop = pow(abs(sin(uTime * (4.2 + cr * 2.4) + cr * 6.283)), 2.0) * mood;
+      float arm = smoothstep(1.3, 1.7, abs(position.z)) * max(0.0, position.y - 3.4);
+      transformed.z += (sin(uTime * (7.0 + cr * 3.0) + cr * 20.0) * 0.32 * (0.25 + mood) - sign(position.z) * 0.5 * (1.0 - mood)) * arm;
+      transformed.y += hop * 0.8 - arm * 0.45 * (1.0 - mood);
+      transformed.x += sin(uTime * 2.3 + cr * 9.0) * 0.024 * position.y;` : `float hgt = max(0.0, position.y);
+      transformed.z += sin(uTime * 1.7 + cr * 6.283) * 0.03 * hgt;
+      transformed.x += sin(uTime * 1.1 + cr * 11.0) * 0.018 * hgt;
+      transformed.y += sin(uTime * 3.4 + cr * 6.283) * 0.012 * hgt;`}`);
+  }; m.customProgramCacheKey = () => fan ? 'fan' : 'ppl'; return m; };
+  const mFan = alive(new THREE.MeshLambertMaterial({ vertexColors: true }), true), mPpl = alive(new THREE.MeshLambertMaterial({ vertexColors: true }), false);
+  TINTMAT.fan = FIXMAT.fan = mFan;
+  for (const k of ['person', 'vendor']) TINTMAT[k] = FIXMAT[k] = mPpl;
   const lodK = Q.tier === 'low' ? 0.6 : Q.tier === 'medium' ? 0.8 : 1, lods = [];
   for (const [id, all] of lists) {
     const [key, v] = id.split('#'), mdl = getModel(key, +v), veg = VEG.has(key), cast = !!Q.shadow && !NOSHADOW.has(key) && !(Q.tier !== 'high' && SMALL.has(key));
@@ -844,7 +976,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
       const ms = [];
       if (mdl.fixed) ms.push(instances(mdl.fixed, veg ? mVeg : (FIXMAT[key] || mSolid), items.map(it => ({ ...it, color: it.shade })), { cast, receive: !far, tint: items.some(it => it.shade != null) }));
       if (mdl.tint) ms.push(instances(mdl.tint, TINTMAT[key] || mSolid, items, { cast, receive: true, tint: true }));
-      for (const m of ms) scene.add(m);
+      for (const m of ms) { m.name = key; scene.add(m); }
       if (!far) {
         let mx = 0, mz = 0; for (const it of items) { mx += it.x; mz += it.z; } mx /= items.length; mz /= items.length;
         let rad = 0; for (const it of items) rad = Math.max(rad, Math.hypot(it.x - mx, it.z - mz));

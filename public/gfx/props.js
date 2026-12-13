@@ -478,3 +478,19 @@ export const direction = () => model(k => {           // grand panneau de direct
   for (const y of [43, 38, 33]) { k.box(0.4, 1.2, 5, 0xf4f2ec, 1, y, 17, { ao: 0 }); k.box(0.4, 3, 1.2, 0xf4f2ec, 1, y, 19, { ao: 0 }); }
   return { rad: 8 };
 });
+
+// supporter debout, bras levés (animé par le matériau : saute et agite les bras). Partie teintable : le maillot.
+export function fan(skinCol = 0x8d5a3b) {
+  return model((k, t) => {
+    k.cyl(0.95, 0.8, 1.5, 0x2a2c38, 0, 0.75, 0, 7, { ao: 0 });
+    t.cyl(1.2, 1.0, 2.2, 0xffffff, 0, 2.55, 0, 8); t.cyl(0.55, 1.2, 0.5, 0xffffff, 0, 3.9, 0, 8, { ao: 0 });
+    for (const sd of [-1, 1]) {
+      t.cyl(0.36, 0.42, 1.5, 0xffffff, 0, 4.1, sd * 1.75, 5, { rx: sd * 0.42, ao: 0 });
+      k.cyl(0.3, 0.34, 1.3, skinCol, 0, 5.35, sd * 2.32, 5, { rx: sd * 0.42, ao: 0 });
+      k.blob(0.42, skinCol, 0, 6.1, sd * 2.62, { jit: 0, detail: 0, ao: 0 });
+    }
+    k.blob(1.0, skinCol, 0, 5.0, 0, { jit: 0, detail: 1, ao: 0 });
+    k.blob(1.04, 0x1a1414, -0.12, 5.22, 0, { jit: 0, detail: 1, ao: 0 });
+    return { rad: 3 };
+  });
+}

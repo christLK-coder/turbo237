@@ -6,7 +6,7 @@ import { makeMusic } from './music.js';
 import { drawQR } from './qr.js';
 import './tracks.js';
 import { detectQuality, Kit } from './gfx/kit.js';
-import { buildEnvironment } from './gfx/environment.js';
+import { buildEnvironment, STAND_OFF, STAND_SPOTS, GATE_SCALE } from './gfx/environment.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 
 const Q = detectQuality();   // qualité graphique adaptée à l'appareil (forçable : ?q=low|medium|high)
@@ -470,14 +470,23 @@ class Race {
     this.item = null; this.targetId = null; this.updateItemHUD();
     this.trapsCl = new Map(); this.shotsCl = new Map(); this.darkT = 0;
     this.reticle = this.makeReticle(); sc.add(this.reticle);
-    const giftGeo = new THREE.BoxGeometry(14, 14, 14);
-    const giftMat = new THREE.MeshLambertMaterial({ color: 0xffb703, emissive: 0x7a5200 });
-    const ribMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    const ribGeo1 = new THREE.BoxGeometry(14.6, 14.6, 4), ribGeo2 = new THREE.BoxGeometry(4, 14.6, 14.6);
+    if (!Race.giftTex) {                                    // face de caisse : « ? » sur fond jaune, cadre noir
+      const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d');
+      const gr = c.createRadialGradient(128, 110, 20, 128, 128, 180); gr.addColorStop(0, '#ffe07a'); gr.addColorStop(0.6, '#ffb703'); gr.addColorStop(1, '#e08a00');
+      c.fillStyle = '#17171a'; c.fillRect(0, 0, 256, 256); c.fillStyle = gr; c.beginPath(); c.roundRect(20, 20, 216, 216, 34); c.fill();
+      c.fillStyle = '#17171a'; for (const [x, y] of [[40, 40], [216, 40], [40, 216], [216, 216]]) { c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); }
+      c.font = '900 190px Impact, "Arial Black", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.lineWidth = 22; c.lineJoin = 'round'; c.strokeStyle = '#17171a'; c.strokeText('?', 128, 138); c.fillStyle = '#ffffff'; c.fillText('?', 128, 138);
+      Race.giftTex = new THREE.CanvasTexture(cv); Race.giftTex.colorSpace = THREE.SRGBColorSpace; Race.giftTex.anisotropy = 4;
+    }
+    const giftGeo = new THREE.BoxGeometry(13, 13, 13);
+    const giftMat = new THREE.MeshLambertMaterial({ map: Race.giftTex, emissive: 0xffffff, emissiveMap: Race.giftTex, emissiveIntensity: 0.42 });
+    const haloGeo = new THREE.RingGeometry(8.5, 11, 24); haloGeo.rotateX(-Math.PI / 2);
+    const haloMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
     this.boxes = T.boxes.map((b, k) => {
       const grp = new THREE.Group();
-      const m1 = new THREE.Mesh(giftGeo, giftMat); m1.castShadow = true; grp.add(m1);
-      grp.add(new THREE.Mesh(ribGeo1, ribMat)); grp.add(new THREE.Mesh(ribGeo2, ribMat));
+      const m1 = new THREE.Mesh(giftGeo, giftMat); m1.castShadow = true; m1.rotation.set(0.5, 0, 0.5); grp.add(m1);
+      const halo = new THREE.Mesh(haloGeo, haloMat); halo.position.y = -9.5; grp.add(halo);
       grp.position.set(b.x, (b.h || 0) + 9, b.y); grp.rotation.y = k * 0.7;
       sc.add(grp);
       return { k, x: b.x, y: b.y, h: b.h || 0, mesh: grp, active: true };
@@ -506,7 +515,7 @@ class Race {
   loadGate(sc, T) {
     const place = tpl => {
       const g = tpl.clone(true);
-      const s = (T.w / 2 + 14) / 92;                  // piliers juste en dehors de la piste
+      const s = GATE_SCALE(T.w / 2);                  // piliers juste derrière les barrières (hors de la zone roulable)
       g.scale.setScalar(s);
       const p = T.pts[0], d = T.dir[0];
       g.position.set(p[0], this.heightAt(0), p[1]);
@@ -518,24 +527,65 @@ class Race {
     new GLTFLoader().load('models/gate.glb', gltf => { recolorNoFlag(gltf.scene); Race.gateTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Portique non chargé', e));
   }
   loadGrandstands(sc, T) {
-    const half = T.w / 2, L = half + FENCE + 18;             // juste au-delà de la barrière
-    const spots = [[T.N - 9, 1], [9, -1]];                   // une tribune de chaque côté du départ
+    const half = T.w / 2, L = half + STAND_OFF;              // juste au-delà de la barrière
+    const spots = STAND_SPOTS(T.N);                          // une tribune de chaque côté du départ
     const place = tpl => {
       for (const [i, s] of spots) {
         const g = tpl.clone(true);
         const p = T.pts[i], d = T.dir[i], nx = -d[1], ny = d[0];
         g.position.set(p[0] + nx * s * L, this.heightAt(i), p[1] + ny * s * L);
         g.rotation.y = Math.atan2(s * d[1], -s * d[0]);      // face à la piste
-        g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+        g.traverse(o => { if (o.isMesh) o.castShadow = !o.userData.crowd; });
         sc.add(g);
       }
     };
     if (Race.standTpl) return place(Race.standTpl);
     new GLTFLoader().load('models/grandstand.glb', gltf => { recolorNoFlag(gltf.scene);
-      gltf.scene.traverse(o => {                              // la foule fait la ola (vague le long de la tribune)
-        if (!o.isMesh || !/^GS_(Crowd|Skin)/.test(o.material.name)) return;
-        o.material.onBeforeCompile = sh => { sh.uniforms.uOla = Race.olaT; sh.vertexShader = 'uniform float uOla;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n float ol = max(0.0, sin(uOla * 2.6 - position.x * 0.09)); transformed.y += ol * ol * ol * 1.7 + max(0.0, sin(uOla * 9.0 + position.x * 1.7 + position.z * 2.3)) * 0.25;'); };
-      }); Race.standTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Tribune non chargée', e));
+      gltf.scene.traverse(o => { if (o.isMesh && /^GS_(Crowd|Skin)/.test(o.material.name)) o.visible = false; });   // anciens spectateurs en cubes
+      Race.addCrowd(gltf.scene);
+      Race.standTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Tribune non chargée', e));
+  }
+  // Foule des tribunes : vrais petits spectateurs (corps, tête, bras levés) posés sur les 7 gradins, en deux lots
+  // instanciés (vêtements colorés / peau). Toute l'animation est faite par la carte graphique : chacun saute à son
+  // rythme, agite les bras, et une ola parcourt la tribune.
+  static addCrowd(stand) {
+    const body = new Kit(0.18), skin = new Kit(0);
+    body.cyl(0.95, 0.8, 1.5, 0x2a2c38, 0, 0.75, 0, 7, { ao: 0 });                         // jambes
+    body.cyl(1.2, 1.0, 2.2, 0xffffff, 0, 2.55, 0, 8);                                     // buste
+    body.cyl(0.55, 1.2, 0.5, 0xffffff, 0, 3.9, 0, 8, { ao: 0 });                          // épaules
+    for (const sd of [-1, 1]) {
+      body.cyl(0.36, 0.42, 1.5, 0xffffff, sd * 1.75, 4.1, 0, 5, { rz: -sd * 0.42, ao: 0 });   // manches (bras levés)
+      skin.cyl(0.3, 0.34, 1.3, 0xffffff, sd * 2.32, 5.35, 0, 5, { rz: -sd * 0.42 });           // avant-bras
+      skin.blob(0.42, 0xffffff, sd * 2.62, 6.1, 0, { jit: 0, detail: 0 });                    // mains
+    }
+    skin.blob(1.0, 0xffffff, 0, 5.0, 0, { jit: 0, detail: 1 });                           // tête
+    const hair = new Kit(0); hair.blob(1.04, 0x1a1414, 0, 5.22, -0.12, { jit: 0, detail: 1 });
+    const gB = body.build(), gS = skin.build(), gH = hair.build();
+    const anim = m => { m.onBeforeCompile = sh => {
+      sh.uniforms.uOla = Race.olaT;
+      sh.vertexShader = 'uniform float uOla;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        float cx = instanceMatrix[3].x, cr = fract(sin(cx * 12.9898 + instanceMatrix[3].y * 78.233) * 43758.5453);
+        float ola = pow(max(0.0, sin(uOla * 1.9 - cx * 0.055)), 8.0);
+        float mood = smoothstep(0.35, 0.75, sin(uOla * 0.31 + cr * 6.283) * 0.5 + 0.5);                 // chacun s'enflamme par moments
+        float hop = pow(abs(sin(uOla * (4.2 + cr * 2.4) + cr * 6.283)), 2.0) * mood;
+        float arm = smoothstep(1.3, 1.7, abs(position.x)) * max(0.0, position.y - 3.4);
+        transformed.x += (sin(uOla * (7.0 + cr * 3.0) + cr * 20.0) * 0.32 * (0.25 + mood) - sign(position.x) * 0.5 * (1.0 - min(1.0, mood + ola))) * arm;
+        transformed.y += hop * 0.75 + ola * 2.1 - arm * 0.45 * (1.0 - min(1.0, mood + ola));
+        transformed.x += sin(uOla * 2.3 + cr * 9.0) * 0.12 * position.y * 0.2;`);
+    }; return m; };
+    const mB = anim(new THREE.MeshLambertMaterial({ vertexColors: true })), mS = anim(new THREE.MeshLambertMaterial({ vertexColors: true })), mH = anim(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const SHIRT = [0xffb703, 0xf4f2ec, 0x1d8cf8, 0xe63946, 0x2ec4b6, 0xf15bb5, 0xfb8500, 0x8ac926, 0x9b5de5, 0x1b1b1e, 0xffd23f, 0xffffff, 0x3a86ff, 0xff5d8f];
+    const SKIN = [0x8d5a3b, 0x6f4328, 0xa9714b, 0x5a3622, 0x7b4a2e];
+    const spots = []; let sd = 7;
+    const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    for (let row = 0; row < 7; row++) for (let x = -56.5 + rnd() * 1.5; x < 57; x += 3.25 + rnd() * 0.9) if (rnd() > 0.1) spots.push([x, 0.35 + row * 4.2, -2.9 - row * 5.5, 0.92 + rnd() * 0.2, (rnd() - 0.5) * 0.5]);
+    const M = new THREE.Matrix4(), Qt = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
+    const mk = (geo, mat, pal) => {
+      const im = new THREE.InstancedMesh(geo, mat, spots.length);
+      spots.forEach((q, i) => { im.setMatrixAt(i, M.compose(P.set(q[0], q[1], q[2]), Qt.setFromAxisAngle(Y, q[4]), S.set(q[3], q[3], q[3]))); im.setColorAt(i, C.set(pal ? pal[(i * 7 + (i >> 3)) % pal.length] : 0xffffff)); });
+      im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.userData.crowd = true; stand.add(im); return im;
+    };
+    mk(gB, mB, SHIRT); mk(gS, mS, SKIN); mk(gH, mH, null);
   }
   makeReticle() {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
