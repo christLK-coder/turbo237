@@ -1259,20 +1259,24 @@ class Race {
       // le champ de vision reste fixe et la caméra ne s'incline pas.
       const cf = SET.comfort;
       const mh = this.heightXY(me.x, me.y, me.idx);
-      const dist = 52 + sp * (cf ? 0.03 : 0.05), tx = me.x - fx * dist, tz = me.y - fy * dist;
+      // cadrage : la voiture occupe le tiers bas de l'écran et la route devant elle reste dégagée, quel que soit le
+      // gabarit du véhicule (un 4x4 haut recule et remonte la caméra) et la pente (la caméra ne s'écrase plus en côte)
+      if (this.vehH == null) { const bb = new THREE.Box3().setFromObject(me.mesh); this.vehH = clamp(bb.max.y - bb.min.y - 13, 0, 14); }
+      const dist = 50 + this.vehH * 0.6 + sp * (cf ? 0.02 : 0.035), tx = me.x - fx * dist, tz = me.y - fy * dist;
       const k = 1 - Math.exp(-7 * frame), ky = 1 - Math.exp(-(cf ? 2.2 : 5) * frame);
       if (this.camH == null) { this.camH = mh; this.lookH = mh; }
       // hauteur du sol sous la caméra (derrière la voiture) : évite de passer sous la piste au sommet d'une côte
       const back = this.heightAt(me.idx - dist / (this.track.L / this.track.N));
       const jz = (me.z || 0) * 0.6;
       this.camH = lerp(this.camH, Math.max(mh, back) + jz, ky); this.lookH = lerp(this.lookH, mh + jz, ky);
-      const h = 23 + sp * (cf ? 0.008 : 0.016) - (boost && !cf ? 4 : 0);
+      this.camH = clamp(this.camH, mh + jz - 5, mh + jz + 12); this.lookH = clamp(this.lookH, mh + jz - 5, mh + jz + 5);   // le filtre lisse le relief sans jamais laisser la caméra décrocher
+      const h = 31 + this.vehH * 0.8 + sp * (cf ? 0.008 : 0.016) - (boost && !cf ? 4 : 0);
       this.camPos.x = lerp(this.camPos.x, tx, k); this.camPos.z = lerp(this.camPos.z, tz, k);
-      this.camPos.y = Math.max(this.camH + h, back + 9, mh + 9);
+      this.camPos.y = Math.max(this.camH + h, back + 12, mh + h * 0.8);
       const lookAside = cf ? 0 : (me.steerVis || 0) * clamp(sp / 300, 0, 1) * (me.drifting ? 12 : 6);
-      this.camLook.x = lerp(this.camLook.x, me.x + fx * 34 - fy * lookAside, k * 1.5);
-      this.camLook.y = this.lookH + 6;
-      this.camLook.z = lerp(this.camLook.z, me.y + fy * 34 + fx * lookAside, k * 1.5);
+      this.camLook.x = lerp(this.camLook.x, me.x + fx * 90 - fy * lookAside, k * 1.5);
+      this.camLook.y = this.lookH + 11 + this.vehH * 0.3;
+      this.camLook.z = lerp(this.camLook.z, me.y + fy * 90 + fx * lookAside, k * 1.5);
       this.camera.position.copy(this.camPos);
       if (this.shake > 0) { this.shake -= frame; const sh = cf ? 0 : this.shake * 5; /* aucune secousse en mode confort */ this.camera.position.x += (Math.random() - .5) * sh; this.camera.position.y += (Math.random() - .5) * sh * 0.7; }
       this.camera.lookAt(this.camLook);
