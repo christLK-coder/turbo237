@@ -56,7 +56,7 @@ let audio = null;
 
 // ================= RÉGLAGES JOUEUR =================
 // volume (0..1) et mode « confort visuel » (caméra stable, sans effets de vitesse) — mémorisés sur l'appareil
-const SET = { vol: 0.5, music: 0.5, muted: false, comfort: true };
+const SET = { vol: 0.5, music: 0.5, muted: false, comfort: true, tilt: false };
 try { Object.assign(SET, JSON.parse(localStorage.getItem('t237_set') || '{}')); } catch {}
 const saveSet = () => { try { localStorage.setItem('t237_set', JSON.stringify(SET)); } catch {} };
 const applyVolume = () => { if (audio) { audio.volume(SET.muted ? 0 : SET.vol); audio.music.volume(SET.music * 2.4); } const b = $('muteBtn'); if (b) b.textContent = SET.muted || SET.vol === 0 ? '🔇' : '🔊'; };
@@ -209,7 +209,7 @@ $('joinBtn').onclick = () => {
   if (!audio) audio = makeAudio();
   if (audio && !audio.music.song) audio.music.play('menu');
   $('joinBtn').disabled = true;
-  if (isTouch) { goLandscape(); keepAwake(); }
+  if (isTouch) { goLandscape(); keepAwake(); if (SET.tilt) setTilt(true); }
   send({ t: 'join', name, vehicle: myVehicle, pilot: myPilot });
 };
 $('name').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
@@ -389,8 +389,33 @@ addEventListener('blur', () => { for (const k in input) if (typeof input[k] === 
   for (const b of btns) b.addEventListener('contextmenu', e => e.preventDefault());
 })();
 
+// Direction par inclinaison : on penche le téléphone comme un volant. On lit la part de la pesanteur qui tire vers
+// la droite de l'écran : ça marche que le téléphone soit tenu presque à plat ou redressé, dans les deux sens du paysage.
+const tilt = { on: false, got: 0, v: 0 };
+function onTilt(e) {
+  if (e.beta == null || e.gamma == null) return;
+  const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180, dx = Math.cos(b) * Math.sin(g), dy = -Math.sin(b);
+  const ang = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (window.orientation || 0), th = ang * Math.PI / 180;
+  const sx = dx * Math.cos(th) - dy * Math.sin(th);                                   // -1 … 1 : penché à gauche … à droite
+  const raw = clamp((Math.abs(sx) - 0.035) / 0.33, 0, 1) * Math.sign(sx);             // zone morte ~2°, butée vers 21°
+  tilt.v += (raw - tilt.v) * 0.45; tilt.got = Date.now(); input.steer = tilt.v;
+}
+async function setTilt(on) {   // à appeler depuis un geste de l'utilisateur (l'iPhone demande une autorisation)
+  removeEventListener('deviceorientation', onTilt); tilt.on = false; tilt.v = 0; input.steer = 0; document.body.classList.remove('tilt');
+  const fail = why => { SET.tilt = false; saveSet(); $('tilt').checked = false; $('tiltMsg').textContent = why; };
+  $('tiltMsg').textContent = '';
+  if (!on) return;
+  if (typeof DeviceOrientationEvent === 'undefined' || !window.isSecureContext) return fail('Inclinaison indisponible avec cette adresse : ouvre le jeu par un lien en https.');
+  try { if (DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') return fail("Autorise l'accès aux mouvements du téléphone pour diriger en l'inclinant."); } catch { return fail("Autorise l'accès aux mouvements du téléphone pour diriger en l'inclinant."); }
+  tilt.on = true; tilt.got = 0; addEventListener('deviceorientation', onTilt); document.body.classList.add('tilt');
+  setTimeout(() => { if (tilt.on && !tilt.got) { setTilt(false); fail("Ce téléphone n'envoie pas son inclinaison : les flèches restent actives."); } }, 2500);
+}
+$('tilt').checked = SET.tilt;
+$('tilt').onchange = () => { SET.tilt = $('tilt').checked; saveSet(); setTilt(SET.tilt); };
+
 // ================= COURSE =================
 let race = null;
+setTimeout(() => Race.assets(), 0);
 Object.defineProperty(window, 'race', { get: () => race });
 
 function startRace(m) {
@@ -436,8 +461,32 @@ class Race {
     this.last = performance.now(); this.acc = 0;
     this.running = true;
     this.loop = this.loop.bind(this);
+    this.warm();
+    { const wait = this.startAt - performance.now() - 1100; if (wait > 300) setTimeout(() => { if (this.running && !this.over && !this.started) this.warm(); }, wait); }   // 2e passe juste avant le départ : modèles arrivés entre-temps (jamais pendant la course)
     requestAnimationFrame(this.loop);
     this.onResize = () => this.resize(); addEventListener('resize', this.onResize); this.resize();
+  }
+
+  // Préchauffage : tout ce qui apparaîtra pendant la course (décor lointain, versions allégées, effets) est envoyé à
+  // la carte graphique et ses programmes sont compilés MAINTENANT, pendant le compte à rebours. Sinon chaque
+  // nouveauté à l'écran provoquait un à-coup en pleine course, très sensible sur téléphone.
+  warm() {
+    const r = this.renderer, sc = this.scene, hid = [], cul = [], off = [], seen = this.warmed || (this.warmed = new WeakSet());
+    sc.traverse(o => {
+      for (const m of o.material ? [].concat(o.material) : []) if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true;   // sinon : 2 passes + programme re-préparé à chaque image
+      if (o.isMesh || o.isPoints || o.isLine || o.isSprite) {
+        if (seen.has(o)) { if (o.visible) { off.push(o); o.visible = false; } return; }   // déjà préchauffé : on ne le redessine pas
+        seen.add(o);
+      }
+      if (!o.visible) { hid.push(o); o.visible = true; } if (o.frustumCulled) { cul.push(o); o.frustumCulled = false; }
+    });
+    const dummy = new THREE.Mesh(Race.bubGeo || (Race.bubGeo = new THREE.SphereGeometry(1, 20, 14)), new THREE.MeshBasicMaterial({ color: 0x6fd6ff, transparent: true, opacity: 0.28, depthWrite: false })); sc.add(dummy);
+    const fx = this.warmed.fx ? [] : [this.makeBananaMesh(), this.makeShotMesh()]; this.warmed.fx = true; for (const o of fx) sc.add(o);   // objets lancés en course
+    const sz = r.getSize(new THREE.Vector2());
+    try { r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.render(sc, this.camera); } catch {}
+    r.setScissorTest(false); r.setScissor(0, 0, sz.x, sz.y);
+    sc.remove(dummy); for (const o of fx) sc.remove(o);   // les matières restent en vie : leurs programmes compilés aussi
+    for (const o of hid) o.visible = false; for (const o of cul) o.frustumCulled = true; for (const o of off) o.visible = true;
   }
 
   // ---------- Scène ----------
@@ -446,6 +495,7 @@ class Race {
     if (!Race.renderer) {
       Race.renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: Q.aa, powerPreference: 'high-performance' });
       Race.renderer.setPixelRatio(Q.dpr);
+      Race.renderer.debug.checkShaderErrors = false;   // évite une attente bloquante à chaque programme compilé
       Race.renderer.shadowMap.enabled = !!Q.shadow; Race.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       Race.renderer.toneMapping = THREE.NeutralToneMapping;   // garde les couleurs franches (ACES les délavait) ; exposition réglée par le thème
     }
@@ -548,7 +598,7 @@ class Race {
     return g;
   }
   loadGate(sc, T) {
-    const place = tpl => {
+    const place = (tpl, late) => {
       const g = tpl.clone(true);
       const s = GATE_SCALE(T.w / 2);                  // piliers juste derrière les barrières (hors de la zone roulable)
       g.scale.setScalar(s);
@@ -556,29 +606,44 @@ class Race {
       g.position.set(p[0], this.heightAt(0), p[1]);
       g.rotation.y = Math.atan2(d[0], d[1]) + Math.PI; // largeur en travers, texte face aux voitures
       g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-      sc.add(g);
+      late ? this.addLate(sc, g) : sc.add(g);
     };
     if (Race.gateTpl) return place(Race.gateTpl);
-    new GLTFLoader().load('models/gate.glb', gltf => { recolorNoFlag(gltf.scene); Race.gateTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Portique non chargé', e));
+    Race.assets().then(() => { if (Race.gateTpl && this.running && this.scene === sc) place(Race.gateTpl, true); });
+  }
+  // Portique et tribunes : chargés une seule fois, dès l'ouverture de la page, pour être prêts avant la première course.
+  static assets() {
+    if (Race.assetP) return Race.assetP;
+    const L = new GLTFLoader(), get = (u, then) => new Promise(res => L.load(u, g => { try { then(g.scene); } catch (e) { console.warn('Modèle illisible', u, e); } res(); }, undefined, e => { console.warn('Modèle non chargé', u, e); res(); }));
+    return Race.assetP = Promise.all([
+      get('models/gate.glb', sc => { recolorNoFlag(sc); Race.gateTpl = sc; }),
+      get('models/grandstand.glb', sc => {
+        recolorNoFlag(sc);
+        sc.traverse(o => { if (o.isMesh && /^GS_(Crowd|Skin)/.test(o.material.name)) o.visible = false; });   // anciens spectateurs en cubes
+        Race.addCrowd(sc); Race.standTpl = sc;
+      })
+    ]);
+  }
+  // Un modèle arrivé en pleine course : ses programmes sont compilés en tâche de fond AVANT qu'il soit affiché (pas d'à-coup)
+  addLate(sc, g) {
+    const add = () => { if (this.scene === sc && this.running) sc.add(g); };
+    try { this.renderer.compileAsync(g, this.camera, sc).then(add, add); } catch { add(); }
   }
   loadGrandstands(sc, T) {
     const half = T.w / 2, L = half + STAND_OFF;              // juste au-delà de la barrière
     const spots = STAND_SPOTS(T.N);                          // une tribune de chaque côté du départ
-    const place = tpl => {
+    const place = (tpl, late) => {
       for (const [i, s] of spots) {
         const g = tpl.clone(true);
         const p = T.pts[i], d = T.dir[i], nx = -d[1], ny = d[0];
         g.position.set(p[0] + nx * s * L, this.heightAt(i), p[1] + ny * s * L);
         g.rotation.y = Math.atan2(s * d[1], -s * d[0]);      // face à la piste
         g.traverse(o => { if (o.isMesh) o.castShadow = !o.userData.crowd; });
-        sc.add(g);
+        late ? this.addLate(sc, g) : sc.add(g);
       }
     };
     if (Race.standTpl) return place(Race.standTpl);
-    new GLTFLoader().load('models/grandstand.glb', gltf => { recolorNoFlag(gltf.scene);
-      gltf.scene.traverse(o => { if (o.isMesh && /^GS_(Crowd|Skin)/.test(o.material.name)) o.visible = false; });   // anciens spectateurs en cubes
-      Race.addCrowd(gltf.scene);
-      Race.standTpl = gltf.scene; if (this.running || this.scene === sc) place(gltf.scene); }, undefined, e => console.warn('Tribune non chargée', e));
+    Race.assets().then(() => { if (Race.standTpl && this.running && this.scene === sc) place(Race.standTpl, true); });
   }
   // Foule des tribunes : vrais petits spectateurs (corps, tête, bras levés) posés sur les 7 gradins, en deux lots
   // instanciés (vêtements colorés / peau). Toute l'animation est faite par la carte graphique : chacun saute à son
@@ -652,7 +717,7 @@ class Race {
     this.setTargetChip(tgt.name);
   }
   setTargetChip(name) {
-    const el = $('targetChip'); if (!el) return;
+    const el = $('targetChip'); if (!el || this.chipName === name) return; this.chipName = name;
     if (name) { el.innerHTML = `🎯 ${esc(name)}`; el.style.opacity = 1; } else el.style.opacity = 0;
   }
   // hauteur de la piste à un index donné (relief)
@@ -718,12 +783,12 @@ class Race {
       c.fillStyle = gr; c.fillRect(0, 0, 32, 32); Race.dotTex = new THREE.CanvasTexture(cv);
     }
     const m = new THREE.PointsMaterial({ color, size, map: Race.dotTex, transparent: true, opacity: 0.8, depthWrite: false, sizeAttenuation: true });
-    const pts = new THREE.Points(g, m); pts.frustumCulled = false; this.scene.add(pts);
+    const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.visible = false; this.scene.add(pts);
     const items = Array.from({ length: n }, () => ({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }));
     return { kind, pts, items, next: 0, pos };
   }
   emit(kind, x, z, count, speed, up = 20) {
-    const P = this.particles.find(p => p.kind === kind);
+    const P = this.particles.find(p => p.kind === kind); P.live = 1; P.pts.visible = true;
     for (let i = 0; i < count; i++) {
       const it = P.items[P.next]; P.next = (P.next + 1) % P.items.length;
       const a = Math.random() * Math.PI * 2, s = speed * (0.4 + Math.random() * 0.6);
@@ -733,10 +798,14 @@ class Race {
   }
   stepParticles(dt) {
     for (const P of this.particles) {
-      P.items.forEach((it, i) => {
-        if (it.life > 0) { it.life -= dt; it.x += it.vx * dt; it.z += it.vz * dt; it.y += it.vy * dt; it.vy -= 40 * dt; if (it.y < 0.5) it.y = 0.5; P.pos.set([it.x, it.y, it.z], i * 3); }
-        else P.pos.set([0, -100, 0], i * 3);
-      });
+      if (!P.live) continue;                                   // rien en vol : rien à calculer ni à renvoyer à la carte graphique
+      const pos = P.pos, items = P.items; let live = 0;
+      for (let i = 0, j = 0; i < items.length; i++, j += 3) {
+        const it = items[i];
+        if (it.life > 0) { it.life -= dt; it.x += it.vx * dt; it.z += it.vz * dt; it.y += it.vy * dt; it.vy -= 40 * dt; if (it.y < 0.5) it.y = 0.5; pos[j] = it.x; pos[j + 1] = it.y; pos[j + 2] = it.z; live++; }
+        else { pos[j] = 0; pos[j + 1] = -100; pos[j + 2] = 0; }
+      }
+      P.live = live; P.pts.visible = live > 0;
       P.pts.geometry.attributes.position.needsUpdate = true;
     }
   }
@@ -954,16 +1023,20 @@ class Race {
   drawMini() {
     const c = this.mini, T = this.track, S = this.miniS, ox = this.miniOX, oy = this.miniOY;
     c.clearRect(0, 0, 300, 300);
-    c.lineWidth = Math.max(4, T.w * S); c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineCap = c.lineJoin = 'round';
-    c.beginPath(); for (let i = 0; i < T.N; i += 3) { const p = T.pts[i]; c[i ? 'lineTo' : 'moveTo'](p[0] * S + ox, p[1] * S + oy); } c.closePath(); c.stroke();
-    c.lineWidth = Math.max(2, T.w * S - 4); c.strokeStyle = 'rgba(255,255,255,.35)'; c.stroke();
-    if (T.cut) { c.setLineDash([5, 6]); c.lineWidth = 3; c.strokeStyle = 'rgba(255,183,3,.9)'; c.beginPath(); c.moveTo(T.cut.ax * S + ox, T.cut.ay * S + oy); c.lineTo(T.cut.bx * S + ox, T.cut.by * S + oy); c.stroke(); c.setLineDash([]); }
-    const p0 = T.pts[0]; c.fillStyle = '#fff'; c.fillRect(p0[0] * S + ox - 3, p0[1] * S + oy - 3, 6, 6);
+    if (this.miniBg) c.drawImage(this.miniBg, 0, 0);
+    else { this.miniBg = document.createElement('canvas'); this.miniBg.width = this.miniBg.height = 300; const d = this.miniBg.getContext('2d'); this.drawMiniTrack(d, T, S, ox, oy); c.drawImage(this.miniBg, 0, 0); }
     for (const car of this.cars.values()) {
       const me = car.id === myId;
       c.beginPath(); c.arc(car.x * S + ox, car.y * S + oy, me ? 7 : 5, 0, Math.PI * 2);
       c.fillStyle = car.color; c.fill(); c.lineWidth = 2; c.strokeStyle = me ? '#fff' : 'rgba(0,0,0,.6)'; c.stroke();
     }
+  }
+  drawMiniTrack(c, T, S, ox, oy) {
+    c.lineWidth = Math.max(4, T.w * S); c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineCap = c.lineJoin = 'round';
+    c.beginPath(); for (let i = 0; i < T.N; i += 3) { const p = T.pts[i]; c[i ? 'lineTo' : 'moveTo'](p[0] * S + ox, p[1] * S + oy); } c.closePath(); c.stroke();
+    c.lineWidth = Math.max(2, T.w * S - 4); c.strokeStyle = 'rgba(255,255,255,.35)'; c.stroke();
+    if (T.cut) { c.setLineDash([5, 6]); c.lineWidth = 3; c.strokeStyle = 'rgba(255,183,3,.9)'; c.beginPath(); c.moveTo(T.cut.ax * S + ox, T.cut.ay * S + oy); c.lineTo(T.cut.bx * S + ox, T.cut.by * S + oy); c.stroke(); c.setLineDash([]); }
+    const p0 = T.pts[0]; c.fillStyle = '#fff'; c.fillRect(p0[0] * S + ox - 3, p0[1] * S + oy - 3, 6, 6);
   }
 
   // ---------- Saut : hauteur au-dessus de la piste ----------
@@ -1353,12 +1426,15 @@ class Race {
       this.hudT = (this.hudT || 0) + frame;
       if (this.hudT > 0.08) {
         this.hudT = 0;
-        $('speed').innerHTML = `${Math.round(Math.abs(me.vf || 0) * 0.5)}<small> km/h</small>`;
-        if (this.fxv) this.fxv.style.opacity = Math.max(SET.comfort ? 0 : clamp((spF - 0.6) * 0.8, 0, 0.45) + (boost ? 0.1 : 0), this.darkT > 0 ? 0.3 + this.darkT * 0.2 : 0);
-        $('lap').textContent = `${Math.min(me.lap + 1, this.laps)} / ${this.laps}`;
-        $('time').textContent = this.started ? fmt(now - this.startAt) : '0:00.0';
+        const H = this.hudC || (this.hudC = {}), put = (id, v, html) => { if (H[id] !== v) { H[id] = v; $(id)[html ? 'innerHTML' : 'textContent'] = v; } };
+        put('speed', `${Math.round(Math.abs(me.vf || 0) * 0.5)}<small> km/h</small>`, true);
+        // voile sombre des bords : jamais sur téléphone (un calque plein écran par-dessus le jeu coûte cher), sauf délestage
+        const vig = +Math.max(SET.comfort || isTouch ? 0 : clamp((spF - 0.6) * 0.8, 0, 0.45) + (boost ? 0.1 : 0), this.darkT > 0 ? 0.3 + this.darkT * 0.2 : 0).toFixed(2);
+        if (this.fxv && H.vig !== vig) { H.vig = vig; this.fxv.style.opacity = vig; this.fxv.style.display = vig > 0 ? '' : 'none'; }
+        put('lap', `${Math.min(me.lap + 1, this.laps)} / ${this.laps}`);
+        put('time', this.started ? fmt(now - this.startAt) : '0:00.0');
         const bars = $('gauge').children;
-        for (let i = 0; i < 2; i++) { const f = clamp(me.gauge - i, 0, 1); bars[i].firstChild.style.width = f * 100 + '%'; bars[i].classList.toggle('full', f >= 1); }
+        for (let i = 0; i < 2; i++) { const f = Math.round(clamp(me.gauge - i, 0, 1) * 50) / 50; if (H['g' + i] !== f) { H['g' + i] = f; bars[i].firstChild.style.width = f * 100 + '%'; bars[i].classList.toggle('full', f >= 1); } }
         // classement
         const list = [...this.cars.values()].sort((a, b) => {
           const pa = this.places.get(a.id), pb = this.places.get(b.id);
@@ -1366,8 +1442,8 @@ class Race {
           return b.prog - a.prog;
         });
         const pos = list.indexOf(me) + 1;
-        $('pos').innerHTML = `${ordinal(pos)}<span style="font-size:16px;opacity:.6">/${list.length}</span>`;
-        this.drawMini();
+        put('pos', `${ordinal(pos)}<span style="font-size:.6em;opacity:.6">/${list.length}</span>`, true);
+        if ((this.miniN = (this.miniN | 0) + 1) % 2 === 0) this.drawMini();
       }
     }
     if (!me) this.env.update(frame, this.camera, this.camera.position.x, this.camera.position.z);
@@ -1381,17 +1457,19 @@ class Race {
     this.fpsAcc = (this.fpsAcc || 0) + frame; this.fpsN = (this.fpsN || 0) + 1;
     if (this.fpsAcc < 2) return;
     const avg = this.fpsAcc / this.fpsN; this.fpsAcc = 0; this.fpsN = 0;
-    if ((this.aqN = (this.aqN || 0) + 1) < 3) return;                 // les premières secondes (chargement) ne comptent pas
-    const cur = this.renderer.getPixelRatio(), MIN = 0.7, set = v => { this.renderer.setPixelRatio(v); this.renderer.setSize(innerWidth, innerHeight, false); };
-    if (this.aqTry) {   // on vient de baisser la définition : si ça n'a rien apporté (appareil bridé à 30 images/s, ou limité
-      const t = this.aqTry; this.aqTry = null;   // par le processeur), on la rétablit et on n'y touche plus
+    // Changer la définition recrée les tampons d'image : c'est un à-coup en soi. On le fait donc rarement : jamais dans
+    // les premières secondes, seulement après 2 mesures lentes de suite, puis plus rien pendant 10 s ; on ne remonte
+    // qu'après 12 s de fluidité parfaite.
+    const n = this.aqN = (this.aqN || 0) + 1; if (n < 3) return;
+    this.aqSlow = avg > 1 / 45 ? (this.aqSlow || 0) + 1 : 0; this.aqFast = avg < 1 / 57 ? (this.aqFast || 0) + 1 : 0;
+    const cur = this.renderer.getPixelRatio(), MIN = 0.7, set = v => { this.renderer.setPixelRatio(v); this.renderer.setSize(innerWidth, innerHeight, false); this.aqWait = n + 5; this.aqSlow = this.aqFast = 0; };
+    if (this.aqTry && n >= this.aqTry.at) {   // la baisse n'a rien apporté (appareil bridé à 30 images/s, ou limité par le processeur) :
+      const t = this.aqTry; this.aqTry = null;   // on rétablit la définition et on n'y touche plus
       if (avg > t.avg * 0.92) { set(t.cur); this.aqLock = true; return; }
     }
-    if (avg > 1 / 45 && cur > MIN && !this.aqLock) {                  // sous 45 images/s : on vise ~52 d'un seul coup
-      this.aqTry = { avg, cur }; set(Math.max(MIN, cur * clamp(Math.sqrt(1 / 52 / avg), 0.6, 0.93)));
-    } else if (avg > 1 / 38 && this.sun && this.sun.castShadow && (cur <= MIN + 0.01 || this.aqLock)) {
-      this.sun.castShadow = false;                                    // toujours lent : on coupe les ombres portées
-    } else if (avg < 1 / 57 && cur < Q.dpr && !this.aqLock) set(Math.min(Q.dpr, cur + 0.1));
+    if (n < (this.aqWait || 0)) return;
+    if (this.aqSlow >= 2 && cur > MIN && !this.aqLock) { this.aqTry = { avg, cur, at: n + 2 }; set(Math.max(MIN, cur * clamp(Math.sqrt(1 / 52 / avg), 0.6, 0.93))); }
+    else if (this.aqFast >= 6 && cur < Q.dpr && !this.aqLock) set(Math.min(Q.dpr, cur + 0.2));
   }
 
   resize() {

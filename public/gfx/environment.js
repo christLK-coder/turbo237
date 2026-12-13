@@ -884,7 +884,7 @@ export function buildEnvironment({ scene, track: T, trackId, Q, renderer }) {
       for (let y = 22; y < h - 8; y += 20) tk.box(w + 1.5, 7, w + 1.5, 0x5f7890, tx, y, tz, { ry, ao: 0 });      // bandeaux vitrés
       if (h > 200) { tk.box(w * 0.6, 30, w * 0.6, tc, tx, h + 15, tz, { ry }); tk.cyl(1.2, 1.2, 46, 0xd0d6da, tx, h + 52, tz, 4); }
     }
-    scene.add(new THREE.Mesh(tk.build(), mSolid));
+    scene.add(new THREE.Mesh(tk.build(), new THREE.MeshLambertMaterial({ vertexColors: true })));
   }
   const cloudGroup = new THREE.Group(); cloudGroup.position.set(cx, 0, cz); scene.add(cloudGroup);
   {

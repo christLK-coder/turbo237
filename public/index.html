@@ -112,7 +112,11 @@
   html { overscroll-behavior: none; }
   input[type=text] { user-select: text; -webkit-user-select: text; }
   .screen { align-items: flex-start; } .panel { margin: auto; }
-  #touchHint { display: none; }
+  #touchHint, #tiltRow { display: none; }
+  /* direction par inclinaison : plus de flèches, le frein passe sous le pouce gauche */
+  body.tilt #touch #tL, body.tilt #touch #tR { display: none; }
+  body.tilt #touch #tBrake { left: var(--L); right: auto; width: var(--s); height: var(--s); font-size: 13px; }
+  body.tilt #touch #tRam { right: calc(var(--R) + var(--d) + 10px); bottom: var(--B); }
   body.touch { --L: max(14px, env(safe-area-inset-left)); --R: max(14px, env(safe-area-inset-right)); --B: max(12px, env(safe-area-inset-bottom));
     --s: clamp(62px, 26vh, 104px); --b: clamp(52px, 20vh, 84px); --d: calc(var(--b) * 1.15); --m: clamp(72px, 25vh, 104px); }
   body.touch .screen { padding: 8px var(--R) 8px var(--L); }
@@ -122,6 +126,7 @@
   body.touch .cols { gap: 12px; margin-top: 8px !important; }
   body.touch #keys, body.touch #srv, body.touch #s-join .qrbox, body.touch #lobbyUrlRow { display: none !important; }
   @media (orientation: landscape) and (min-width: 540px) { body.touch .cols { grid-template-columns: 1fr 1fr; } }
+  body.touch #s-lobby .row label#tiltRow { display: flex; }
   body.touch #touchHint { display: block; margin-top: 10px; }
   body.touch input[type=text], body.touch select { font-size: 16px; min-height: 42px; }
   body.touch button { min-height: 44px; } body.touch button.big { font-size: 19px; padding: 12px 20px; }
@@ -243,7 +248,9 @@
           <label>🔊 Volume <input type="range" id="vol" min="0" max="100" step="5" style="width:110px;vertical-align:middle"></label>
           <label>🎵 Musique <input type="range" id="mus" min="0" max="100" step="5" style="width:110px;vertical-align:middle"></label>
           <label title="Caméra stable : champ de vision fixe, pas d'inclinaison ni d'effets de vitesse"><input type="checkbox" id="comfort"> Confort visuel</label>
+          <label id="tiltRow"><input type="checkbox" id="tilt"> 📱 Diriger en inclinant le téléphone</label>
         </div>
+        <div id="tiltMsg" class="hint" style="color:#ffb703; margin:-4px 0 8px"></div>
         <div id="hostArea"><button class="big" id="startBtn">🚦 DÉPART !</button></div>
         <div id="waitArea" class="hint hidden">En attente que l'hôte lance la course…</div>
         <div id="standings" style="margin-top:14px"></div>

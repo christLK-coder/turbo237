@@ -152,9 +152,12 @@ export function instances(geo, mat, items, { cast = true, receive = true, tint =
   const im = new THREE.InstancedMesh(geo, mat, items.length);
   items.forEach((it, i) => {
     im.setMatrixAt(i, instMatrix(it, _im));
-    if (tint) im.setColorAt(i, _ic.set(it.color ?? 0xffffff));
+    // couleur d'instance TOUJOURS présente : une même matière servant tantôt avec, tantôt sans, obligeait le moteur à
+    // re-préparer son programme à chaque objet dessiné (coût processeur énorme sur téléphone)
+    im.setColorAt(i, _ic.set(tint ? (it.color ?? 0xffffff) : 0xffffff));
   });
   im.castShadow = cast; im.receiveShadow = receive;
+  im.matrixAutoUpdate = false;                       // décor fixe : sa matrice n'est pas recalculée à chaque image
   im.instanceMatrix.needsUpdate = true;
   im.computeBoundingSphere();
   return im;
