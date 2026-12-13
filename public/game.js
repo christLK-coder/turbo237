@@ -110,7 +110,9 @@ onPilotsReady(() => { showPilot(); if (phase === 'lobby') renderLobby(); });
 onVehiclesReady(() => { if (phase === 'join' || phase === 'lobby') showVehicle(); });   // remplace l'aperçu par le modèle détaillé une fois chargé
 
 fetch('/info').then(r => r.json()).then(i => {
-  const urls = i.ips.map(ip => `http://${ip}:${i.port}`);
+  // ouvert par un lien public (serveur hébergé en ligne ou tunnel) : l'adresse à donner est ce lien, pas une adresse locale
+  const pub = !/^(localhost|127\.|\[?::1)/.test(location.hostname) && !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname);
+  const urls = pub ? [location.origin] : i.ips.map(ip => `http://${ip}:${i.port}`);
   $('srv').innerHTML = urls.length ? `Tes amis se connectent à : <span class="url">${urls.join('</span> ou <span class="url">')}</span>` : '';
   $('lobbyUrl').outerHTML = '<span id="lobbyUrl">' + ((urls.length ? urls : [location.host]).map(u => '<span class="url">' + u + '</span>').join(' ')) + '</span>';
   // QR code : l'adresse à scanner depuis un téléphone. Si la page est ouverte par un lien public (tunnel), c'est ce lien ;

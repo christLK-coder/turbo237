@@ -26,6 +26,15 @@ Cloudflare (gratuit), lance le serveur et affiche une adresse publique du type
 Aucun port à ouvrir, aucune configuration de box : le tunnel est une connexion sortante,
 ta machine n'est pas exposée. L'adresse change à chaque lancement.
 
+## Lien fixe (serveur hébergé en ligne)
+
+Pour une adresse permanente, sans laisser ton PC allumé : le dépôt contient `render.yaml`, prêt pour
+l'offre gratuite de [Render](https://render.com). Ouvre
+<https://render.com/deploy?repo=https://github.com/christLK-coder/turbo237>, connecte-toi avec GitHub et
+valide : le jeu est en ligne sur une adresse du type `https://turbo237.onrender.com`. Chaque `git push`
+met le site à jour. Offre gratuite : le serveur s'endort après ~15 minutes sans visite et met environ
+une minute à se réveiller à la visite suivante.
+
 ## Objets et pièges
 
 Roule sur une **caisse cadeau** pour recevoir un objet, puis utilise-le avec **↑ / W**

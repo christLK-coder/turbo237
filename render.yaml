@@ -1,0 +1,12 @@
+# Hébergement en ligne (lien fixe) sur Render — offre gratuite.
+# Déploiement en un clic : https://render.com/deploy?repo=https://github.com/christLK-coder/turbo237
+services:
+  - type: web
+    name: turbo237
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /info
+    autoDeploy: true

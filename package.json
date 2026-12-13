@@ -4,6 +4,7 @@
   "description": "Jeu de course multijoueur en réseau local (navigateur) — TURBO 237",
   "main": "server.js",
   "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
   "dependencies": { "ws": "^8.18.0" },
   "license": "MIT",
   "private": true
